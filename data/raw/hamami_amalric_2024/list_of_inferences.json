@@ -1,0 +1,3309 @@
+ [
+  null,
+  {
+    "problem_number": "PPCC_1",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "point <i>B</i> is <b>inside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "circle &alpha; is <b>inside</b> circle &beta;",
+      "circle &beta; is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 4
+  },
+  {
+    "problem_number": "PPCC_2",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "point <i>B</i> is <b>on</b> circle &beta;"
+    ],
+    "conclusions": [
+      "circle &alpha; is <b>inside</b> circle &beta;",
+      "circle &beta; is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 4
+  },
+  {
+    "problem_number": "PPCC_3",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "circle &alpha; is <b>inside</b> circle &beta;",
+      "circle &beta; is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 4
+  },
+  {
+    "problem_number": "PPCC_4",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "point <i>B</i> is <b>on</b> circle &beta;"
+    ],
+    "conclusions": [
+      "circle &alpha; is <b>inside</b> circle &beta;",
+      "circle &beta; is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "circle &alpha; <b>intersects</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 4
+  },
+  {
+    "problem_number": "PPCC_5",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "circle &alpha; is <b>inside</b> circle &beta;",
+      "circle &beta; is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 4
+  },
+  {
+    "problem_number": "PPCC_6",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "circle &alpha; is <b>inside</b> circle &beta;",
+      "circle &beta; is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 4
+  },
+  {
+    "problem_number": "PPCC_7",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "point <i>B</i> is <b>on</b> circle &beta;"
+    ],
+    "conclusions": [
+      "circle &alpha; is <b>inside</b> circle &beta;",
+      "circle &beta; is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 4
+  },
+  {
+    "problem_number": "PPCC_8",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "circle &alpha; is <b>inside</b> circle &beta;",
+      "circle &beta; is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 4
+  },
+  {
+    "problem_number": "PPCC_9",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "point <i>B</i> is <b>inside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "circle &alpha; is <b>inside</b> circle &beta;",
+      "circle &beta; is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "circle &alpha; <b>intersects</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 4
+  },
+  {
+    "problem_number": "PPCC_10",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "point <i>B</i> is <b>on</b> circle &beta;"
+    ],
+    "conclusions": [
+      "circle &alpha; is <b>inside</b> circle &beta;",
+      "circle &beta; is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "circle &alpha; <b>intersects</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 4
+  },
+  {
+    "problem_number": "PPCC_11",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "circle &alpha; is <b>inside</b> circle &beta;",
+      "circle &beta; is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 4
+  },
+  {
+    "problem_number": "PPCC_12",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "point <i>B</i> is <b>inside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "circle &alpha; is <b>inside</b> circle &beta;",
+      "circle &beta; is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "circle &alpha; <b>intersects</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 4
+  },
+  {
+    "problem_number": "PPCC_13",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "point <i>B</i> is <b>on</b> circle &beta;"
+    ],
+    "conclusions": [
+      "circle &alpha; is <b>inside</b> circle &beta;",
+      "circle &beta; is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "circle &alpha; <b>intersects</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 4
+  },
+  {
+    "problem_number": "PPCC_14",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "circle &alpha; is <b>inside</b> circle &beta;",
+      "circle &beta; is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 4
+  },
+  {
+    "problem_number": "PPCC_15",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "circle &alpha; is <b>inside</b> circle &beta;",
+      "circle &beta; is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 4
+  },
+  {
+    "problem_number": "PPCC_16",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "point <i>B</i> is <b>on</b> circle &beta;"
+    ],
+    "conclusions": [
+      "circle &alpha; is <b>inside</b> circle &beta;",
+      "circle &beta; is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "circle &alpha; <b>intersects</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 4
+  },
+  {
+    "problem_number": "PPCC_17",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "circle &alpha; is <b>inside</b> circle &beta;",
+      "circle &beta; is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 4
+  },
+  {
+    "problem_number": "PPCC_18",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "point <i>B</i> is <b>inside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "circle &alpha; is <b>inside</b> circle &beta;",
+      "circle &beta; is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 4
+  },
+  {
+    "problem_number": "PPCC_19",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "point <i>B</i> is <b>on</b> circle &beta;"
+    ],
+    "conclusions": [
+      "circle &alpha; is <b>inside</b> circle &beta;",
+      "circle &beta; is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 4
+  },
+  {
+    "problem_number": "PPCC_20",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "circle &alpha; is <b>inside</b> circle &beta;",
+      "circle &beta; is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 4
+  },
+  {
+    "problem_number": "PPCC_21",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "point <i>B</i> is <b>on</b> circle &beta;"
+    ],
+    "conclusions": [
+      "circle &alpha; is <b>inside</b> circle &beta;",
+      "circle &beta; is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "circle &alpha; <b>intersects</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 4
+  },
+  {
+    "problem_number": "PPCC_22",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "circle &alpha; is <b>inside</b> circle &beta;",
+      "circle &beta; is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "circle &alpha; <b>intersects</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 4
+  },
+  {
+    "problem_number": "PPCC_23",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "circle &alpha; is <b>inside</b> circle &beta;",
+      "circle &beta; is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "circle &alpha; <b>intersects</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 4
+  },
+  {
+    "problem_number": "PPCC_24",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "circle &alpha; is <b>inside</b> circle &beta;",
+      "circle &beta; is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 4
+  },
+  {
+    "problem_number": "PPCC_25",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "point <i>B</i> is <b>on</b> circle &beta;"
+    ],
+    "conclusions": [
+      "circle &alpha; is <b>inside</b> circle &beta;",
+      "circle &beta; is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 4
+  },
+  {
+    "problem_number": "PPCC_26",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "circle &alpha; is <b>inside</b> circle &beta;",
+      "circle &beta; is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 4
+  },
+  {
+    "problem_number": "PPCC_27",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "circle &alpha; is <b>inside</b> circle &beta;",
+      "circle &beta; is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 4
+  },
+  {
+    "problem_number": "PPCC_28",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &alpha; is <b>inside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "point <i>B</i> is <b>inside</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_29",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &beta; is <b>inside</b> circle &alpha;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_30",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_31",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_32",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &alpha; is <b>inside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "point <i>B</i> is <b>inside</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_33",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &beta; is <b>inside</b> circle &alpha;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "point <i>B</i> is <b>outside</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_34",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_35",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_36",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &alpha; is <b>inside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_37",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &beta; is <b>inside</b> circle &alpha;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "point <i>B</i> is <b>outside</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_38",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_39",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_40",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &alpha; is <b>inside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_41",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &beta; is <b>inside</b> circle &alpha;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_42",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_43",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_44",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &alpha; is <b>inside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_45",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &beta; is <b>inside</b> circle &alpha;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "point <i>B</i> is <b>outside</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_46",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_47",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_48",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &alpha; is <b>inside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_49",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &beta; is <b>inside</b> circle &alpha;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "point <i>B</i> is <b>outside</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_50",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_51",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_52",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &alpha; is <b>inside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_53",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &beta; is <b>inside</b> circle &alpha;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_54",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_55",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "point <i>B</i> is <b>outside</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_56",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &alpha; is <b>inside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_57",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &beta; is <b>inside</b> circle &alpha;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "point <i>B</i> is <b>outside</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_58",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_59",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "point <i>B</i> is <b>outside</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_60",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &alpha; is <b>inside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_61",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &beta; is <b>inside</b> circle &alpha;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "point <i>B</i> is <b>outside</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_62",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_63",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>inside</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_64",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &alpha; is <b>inside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "point <i>B</i> is <b>outside</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_65",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &beta; is <b>inside</b> circle &alpha;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_66",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_67",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_68",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &alpha; is <b>inside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "point <i>B</i> is <b>outside</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_69",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &beta; is <b>inside</b> circle &alpha;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_70",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_71",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_72",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &alpha; is <b>inside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_73",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &beta; is <b>inside</b> circle &alpha;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_74",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_75",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_76",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &alpha; is <b>inside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_77",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &beta; is <b>inside</b> circle &alpha;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_78",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_79",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_80",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &alpha; is <b>inside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_81",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &beta; is <b>inside</b> circle &alpha;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_82",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_83",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_84",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &alpha; is <b>inside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_85",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &beta; is <b>inside</b> circle &alpha;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_86",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_87",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_88",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &alpha; is <b>inside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_89",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &beta; is <b>inside</b> circle &alpha;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_90",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_91",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "point <i>B</i> is <b>outside</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_92",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &alpha; is <b>inside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_93",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &beta; is <b>inside</b> circle &alpha;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "point <i>B</i> is <b>outside</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_94",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_95",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "point <i>B</i> is <b>outside</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_96",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &alpha; is <b>inside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_97",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &beta; is <b>inside</b> circle &alpha;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "point <i>B</i> is <b>outside</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_98",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_99",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>on</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_100",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &alpha; is <b>inside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "point <i>B</i> is <b>inside</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_101",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &beta; is <b>inside</b> circle &alpha;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_102",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_103",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "point <i>B</i> is <b>outside</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_104",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &alpha; is <b>inside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "point <i>B</i> is <b>inside</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_105",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &beta; is <b>inside</b> circle &alpha;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_106",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_107",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "point <i>B</i> is <b>outside</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_108",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &alpha; is <b>inside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_109",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &beta; is <b>inside</b> circle &alpha;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_110",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_111",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_112",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &alpha; is <b>inside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "point <i>B</i> is <b>inside</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_113",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &beta; is <b>inside</b> circle &alpha;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_114",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_115",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "point <i>B</i> is <b>outside</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_116",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &alpha; is <b>inside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "point <i>B</i> is <b>inside</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_117",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &beta; is <b>inside</b> circle &alpha;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_118",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_119",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "point <i>B</i> is <b>outside</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_120",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &alpha; is <b>inside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_121",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &beta; is <b>inside</b> circle &alpha;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "inconsistent",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_122",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_123",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_124",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &alpha; is <b>inside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "point <i>B</i> is <b>inside</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_125",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &beta; is <b>inside</b> circle &alpha;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_126",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_127",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>inside</b> circle &alpha;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "point <i>B</i> is <b>outside</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_128",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &alpha; is <b>inside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "point <i>B</i> is <b>inside</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_129",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &beta; is <b>inside</b> circle &alpha;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "point <i>B</i> is <b>outside</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_130",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_131",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &alpha;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "point <i>B</i> is <b>outside</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_132",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &alpha; is <b>inside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_133",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &beta; is <b>inside</b> circle &alpha;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "conclusion_valid": "point <i>B</i> is <b>outside</b> circle &beta;",
+    "validity": "valid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_134",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &alpha; <b>intersects</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  },
+  {
+    "problem_number": "PPCC_135",
+    "objects": [
+      "point <i>A</i>",
+      "point <i>B</i>",
+      "circle &alpha;",
+      "circle &beta;"
+    ],
+    "premisses": [
+      "point <i>A</i> is <b>outside</b> circle &alpha;",
+      "point <i>A</i> is <b>outside</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &alpha;",
+      "circle &alpha; is <b>outside</b> circle &beta;"
+    ],
+    "conclusions": [
+      "point <i>B</i> is <b>inside</b> circle &beta;",
+      "point <i>B</i> is <b>on</b> circle &beta;",
+      "point <i>B</i> is <b>outside</b> circle &beta;"
+    ],
+    "validity": "invalid",
+    "object_number": 4,
+    "premiss_number": 4,
+    "conclusion_number": 3
+  }
+]
