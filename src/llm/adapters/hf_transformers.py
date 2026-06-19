@@ -35,16 +35,43 @@ is the ``log_softmax`` of the model's logits at position ``p - 1``.
 
 from __future__ import annotations
 
+import platform
 from datetime import datetime, timezone
 from typing import Any
 
 import torch
 import torch.nn.functional as F
+import transformers
 from huggingface_hub import HfApi
 from huggingface_hub.errors import HfHubHTTPError
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from src.llm.adapter import CompletionScore, GenerationResult, ModelAdapter
+
+
+def environment_provenance() -> dict[str, str]:
+    """
+    Library/interpreter versions for per-row provenance.
+
+    Logprobs are not bit-identical across torch / transformers versions
+    (or Python builds), so every raw JSONL row must be self-describing
+    about the environment that produced it — the runs span a CPU
+    validation box and the ALAMBIC GPU cluster. Recorded into
+    ``sampling_params``; **not** part of any cache key, so adding these
+    fields does not invalidate existing caches. See
+    ``docs/methodology_decisions.md`` (2026-06-12 environment-policy
+    entry, decision 4).
+
+    Returns
+    -------
+    dict[str, str]
+        ``torch_version``, ``transformers_version``, ``python_version``.
+    """
+    return {
+        "torch_version": torch.__version__,
+        "transformers_version": transformers.__version__,
+        "python_version": platform.python_version(),
+    }
 
 
 class HFTransformersAdapter(ModelAdapter):
@@ -107,6 +134,7 @@ class HFTransformersAdapter(ModelAdapter):
             "device": device,
             "device_map": device_map,
             "load_in_4bit": load_in_4bit,
+            **environment_provenance(),
         }
         self.model_revision = _resolve_hf_revision(model_id)
 
@@ -129,6 +157,10 @@ class HFTransformersAdapter(ModelAdapter):
         # live. Send inputs to the embedding device in all cases so the
         # CPU, single-GPU, and sharded paths share one code path.
         self.input_device = next(self.model.parameters()).device
+        # The requested ``device`` is ignored under device_map placement,
+        # so a sharded GPU run would otherwise record ``device='cpu'``.
+        # Record where the model actually landed.
+        self.sampling_params["effective_device"] = str(self.input_device)
 
     # ----- regime 2 / 3 scoring -----
 

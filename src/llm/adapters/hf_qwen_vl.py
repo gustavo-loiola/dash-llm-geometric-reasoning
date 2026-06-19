@@ -43,6 +43,11 @@ from huggingface_hub.errors import HfHubHTTPError
 from PIL import Image
 from transformers import AutoModelForVision2Seq, AutoProcessor
 
+from src.llm.adapters.hf_transformers import (
+    _plan_model_load,
+    _resolve_dtype,
+    environment_provenance,
+)
 from src.llm.vision_adapter import (
     ContentBlock,
     VisionCompletionScore,
@@ -72,13 +77,28 @@ class HFQwenVLAdapter(VisionModelAdapter):
     Any HF model that loads under ``AutoModelForVision2Seq`` and
     exposes a chat template via ``AutoProcessor`` works with the same
     code path — only the ``model_id`` argument changes. Confirmed
-    working in transformers 4.45.2 on:
+    working in transformers 4.45.2 (CPU validation) on:
 
     - ``Qwen/Qwen2-VL-2B-Instruct`` (default)
     - ``llava-hf/llava-onevision-qwen2-0.5b-ov-hf`` (~0.9B, ~2.4× faster
       than Qwen2-VL-2B on CPU; recommended for the i7-12 validation
       hardware)
     - ``google/paligemma-3b-mix-224`` (fixed 224×224 input)
+
+    The final cross-family panel (transformers 4.57.1 on the cluster;
+    docs/methodology_decisions.md 2026-06-18 entries) adds Qwen2.5-VL
+    {3B,7B,32B}, Gemma 3 {4b,12b,27b}-it, ``mistral-community/pixtral-12b``,
+    and ``llava-hf/llava-onevision-qwen2-7b-ov-hf``.
+
+    **Hard requirement: inline-image-token models only.** The
+    ``score_completions`` path appends candidate tokens to the cached
+    prompt and reuses the cached image features, which is correct only
+    when image features are projected into in-sequence placeholder tokens
+    (true for every family above). **Cross-attention VLMs**
+    (Llama-3.2-Vision/Mllama, Phi-3.5-vision) tie a cross-attention mask
+    to sequence length, so appending completion tokens would misalign the
+    image conditioning — they need a per-family scoring path and are not
+    supported here. ``generate`` (regime 1) would still work for them.
 
     The class name is preserved for backward compat with the original
     Phase-2b methodology entry; see
@@ -91,8 +111,12 @@ class HFQwenVLAdapter(VisionModelAdapter):
     device : str
         Torch device string. Default ``"cpu"`` (matches the validation
         hardware spec).
-    torch_dtype : torch.dtype
-        Compute dtype. Default ``torch.float32``.
+    torch_dtype : torch.dtype or str
+        Compute dtype. Default ``torch.float32``. Accepts a ``torch.dtype``
+        or one of the strings ``"float32"``/``"fp32"``, ``"float16"``/
+        ``"fp16"``, ``"bfloat16"``/``"bf16"``, or ``"auto"`` (resolved via
+        the text-side ``_resolve_dtype`` so the two adapters share the
+        contract).
 
         We previously defaulted to ``torch.bfloat16`` for memory savings,
         but the validation CPU (Alder Lake mobile, Intel family 6 model
@@ -100,8 +124,13 @@ class HFQwenVLAdapter(VisionModelAdapter):
         fp32 — i.e. *slower* than running fp32 natively. A 2B model at
         fp32 is ~8 GB, well within the 16 GB box. On GPU or
         AMX-capable CPUs (Sapphire Rapids server, etc.), pass
-        ``torch_dtype=torch.bfloat16`` explicitly to recover the
-        memory savings.
+        ``torch_dtype="bfloat16"`` explicitly to recover the memory savings.
+    device_map : str or dict, optional
+        Passed straight to ``from_pretrained`` for multi-device sharding
+        (e.g. ``"auto"``). When given, the model is **not**
+        ``.to(device)``-moved; ``accelerate`` owns placement and inputs are
+        sent to the embedding device. Required for the Qwen2.5-VL-32B tier,
+        which does not fit on a single L40S. Requires ``accelerate``.
     sampling_params : dict[str, Any] | None
         Recorded into every result for provenance. Greedy /
         ``temperature=0`` is enforced internally regardless of what is
@@ -112,22 +141,70 @@ class HFQwenVLAdapter(VisionModelAdapter):
         self,
         model_id: str = DEFAULT_MODEL_ID,
         device: str = "cpu",
-        torch_dtype: torch.dtype = torch.float32,
+        torch_dtype: torch.dtype | str = torch.float32,
+        device_map: str | dict[str, Any] | None = None,
         sampling_params: dict[str, Any] | None = None,
     ) -> None:
         self.model_id = model_id
         self.device = device
-        self.sampling_params = sampling_params or {}
+        self.sampling_params = {
+            **(sampling_params or {}),
+            "torch_dtype": str(_resolve_dtype(torch_dtype)),
+            "device": device,
+            "device_map": device_map,
+            **environment_provenance(),
+        }
         self.model_revision = _resolve_hf_revision(model_id)
 
-        self.processor = AutoProcessor.from_pretrained(model_id)
-        self.model = AutoModelForVision2Seq.from_pretrained(
-            model_id,
+        # Share the text-side load planner so single-GPU, CPU, and sharded
+        # placement follow one contract. 4-bit is not used for vision (not
+        # pre-registered), so load_in_4bit is fixed False.
+        load_kwargs, move_to_device, _ = _plan_model_load(
             torch_dtype=torch_dtype,
-        ).to(device)
+            device_map=device_map,
+            load_in_4bit=False,
+        )
+
+        self.processor = AutoProcessor.from_pretrained(model_id)
+        self.model = AutoModelForVision2Seq.from_pretrained(model_id, **load_kwargs)
+        if move_to_device:
+            self.model = self.model.to(device)
         self.model.eval()
 
+        # Under accelerate sharding (device_map) the requested ``device``
+        # is not where the input embeddings live. Send all inputs to the
+        # embedding device so the CPU, single-GPU, and sharded paths share
+        # one code path. Mirrors the text-side adapter.
+        self.input_device = next(self.model.parameters()).device
+        self.sampling_params["effective_device"] = str(self.input_device)
+
+        # Thinking-capable chat templates (Qwen3-VL-style) default to
+        # emitting a hidden <think>...</think> trace, which would
+        # contaminate the no-CoT condition. Detect support once and pass
+        # enable_thinking=False at render time; templates without the
+        # knob (Qwen2-VL, LLaVA-OneVision) are untouched, so existing
+        # caches stay valid. See docs/methodology_decisions.md
+        # (2026-06-12 Qwen3 entry, decision 3).
+        self._supports_enable_thinking = "enable_thinking" in (
+            self._chat_template_source()
+        )
+
     # ----- shared helpers -----
+
+    def _chat_template_source(self) -> str:
+        """
+        Concatenated chat-template source text of the processor and its
+        tokenizer (either may carry the template, depending on the model
+        family). Used only to detect whether the template accepts the
+        ``enable_thinking`` kwarg; returns ``""`` when no template is
+        exposed.
+        """
+        parts: list[str] = []
+        for owner in (self.processor, getattr(self.processor, "tokenizer", None)):
+            template = getattr(owner, "chat_template", None)
+            if isinstance(template, str):
+                parts.append(template)
+        return "\n".join(parts)
 
     def _load_images(self, images: list[Path]) -> list[Image.Image]:
         """Open each image with PIL; convert to RGB to match the
@@ -140,8 +217,10 @@ class HFQwenVLAdapter(VisionModelAdapter):
     ) -> list[dict[str, Any]]:
         """
         Convert our backend-agnostic ``list[ContentBlock]`` into the
-        Qwen-VL chat-template format: a single user message whose
-        ``content`` is a typed list of dicts.
+        generic HF multimodal chat format: a single user message whose
+        ``content`` is a typed list of dicts. This format is shared across
+        the panel families (Qwen-VL, LLaVA/-OneVision, Gemma 3, Pixtral) —
+        each processor's chat template iterates the same ``content`` list.
 
         Image blocks are rendered with ``{"type": "image"}``; the
         actual image bytes are passed separately into the processor.
@@ -162,10 +241,18 @@ class HFQwenVLAdapter(VisionModelAdapter):
         add_generation_prompt: bool,
     ) -> str:
         messages = self._build_messages(prompt_blocks)
+        # Disable template-level hidden reasoning where the template
+        # supports it (Qwen3-VL-style enable_thinking). Phase 2b has no
+        # CoT condition yet; when one is added, this becomes a parameter
+        # and the choice gets its own methodology entry.
+        template_kwargs: dict[str, Any] = (
+            {"enable_thinking": False} if self._supports_enable_thinking else {}
+        )
         text = self.processor.apply_chat_template(
             messages,
             tokenize=False,
             add_generation_prompt=add_generation_prompt,
+            **template_kwargs,
         )
         return text
 
@@ -218,7 +305,7 @@ class HFQwenVLAdapter(VisionModelAdapter):
             images=pil_images if pil_images else None,
             return_tensors="pt",
             padding=True,
-        ).to(self.device)
+        ).to(self.input_device)
         prompt_ids = prompt_inputs.input_ids
         n_prompt = prompt_ids.size(1)
         # Everything in prompt_inputs EXCEPT input_ids/attention_mask is
@@ -244,7 +331,7 @@ class HFQwenVLAdapter(VisionModelAdapter):
                 completion,
                 add_special_tokens=False,
                 return_tensors="pt",
-            ).input_ids.to(self.device)
+            ).input_ids.to(self.input_device)
             n_completion = int(completion_ids.size(1))
             if n_completion <= 0:
                 raise ValueError(
@@ -315,7 +402,7 @@ class HFQwenVLAdapter(VisionModelAdapter):
             images=pil_images if pil_images else None,
             return_tensors="pt",
             padding=True,
-        ).to(self.device)
+        ).to(self.input_device)
         n_prompt_tokens: int = inputs.input_ids.size(1)
 
         pad_id = self.processor.tokenizer.pad_token_id

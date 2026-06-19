@@ -17,4 +17,16 @@ RESULTS: Path = ROOT / "results"
 FIGURES: Path = RESULTS / "figures"
 TABLES: Path = RESULTS / "tables"
 
+# Phase-1 responses table. The parser-only file is the reproducible baseline;
+# the labeled file is an explicit human-adjudication overlay (see
+# docs/methodology_decisions.md, 2026-06-09). Use load_responses_table()
+# (src/utils.py) to read whichever is current.
+RESPONSES: Path = DATA_PROCESSED / "phase1_responses.csv"
+RESPONSES_LABELED: Path = DATA_PROCESSED / "phase1_responses_labeled.csv"
+
+# Parse-audit human-labeling artifacts.
+PARSE_AUDIT_DIR: Path = RESULTS / "parse_audit"
+PARSE_AUDIT_LABELS: Path = PARSE_AUDIT_DIR / "parse_audit_labels.csv"
+PARSE_AUDIT_WORKLIST: Path = DATA_PROCESSED / "parse_audit_worklist.csv"
+
 RANDOM_SEED: int = 42

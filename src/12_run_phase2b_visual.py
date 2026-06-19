@@ -66,6 +66,37 @@ def main() -> None:
         ),
     )
     parser.add_argument(
+        "--device",
+        type=str,
+        default="cpu",
+        help=(
+            "torch device for single-device placement (default 'cpu'). "
+            "Use 'cuda' to run on a single GPU. Ignored when --device-map "
+            "is set (accelerate owns placement then). Mirrors "
+            "src/02_run_phase1.py."
+        ),
+    )
+    parser.add_argument(
+        "--dtype",
+        type=str,
+        default="float32",
+        choices=["float32", "float16", "bfloat16", "auto"],
+        help=(
+            "Compute dtype (default 'float32' for the CPU validation "
+            "setup). Use 'bfloat16' on GPU for the Qwen2.5-VL panel."
+        ),
+    )
+    parser.add_argument(
+        "--device-map",
+        type=str,
+        default=None,
+        help=(
+            "Pass to from_pretrained for multi-device sharding, e.g. "
+            "'auto'. Required for Qwen2.5-VL-32B (does not fit one L40S); "
+            "needs accelerate (already a dependency)."
+        ),
+    )
+    parser.add_argument(
         "--items-csv",
         type=Path,
         default=DATA_PROCESSED / "stimuli_phase1.csv",
@@ -132,9 +163,20 @@ def main() -> None:
     args.manifest_csv = args.manifest_csv.resolve()
     args.output_dir = args.output_dir.resolve()
 
-    print(f"Loading {args.model}...")
-    adapter = HFQwenVLAdapter(model_id=args.model)
+    placement = (
+        f"device_map={args.device_map}"
+        if args.device_map is not None
+        else f"device={args.device}"
+    )
+    print(f"Loading {args.model}...  {placement}  dtype={args.dtype}")
+    adapter = HFQwenVLAdapter(
+        model_id=args.model,
+        device=args.device,
+        torch_dtype=args.dtype,
+        device_map=args.device_map,
+    )
     print(f"  model_revision = {adapter.model_revision}")
+    print(f"  effective_device = {adapter.input_device}")
 
     items = pd.read_csv(
         args.items_csv,
