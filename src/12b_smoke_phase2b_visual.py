@@ -99,6 +99,10 @@ def placement_label(model_id: str) -> str:
 
 # Error-category keyword table, checked in order (first match wins).
 _ERROR_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (
+        "missing_file",
+        ("filenotfounderror", "no such file", "svg not found", "no cached png"),
+    ),
     ("cuda_oom", ("out of memory", "outofmemoryerror", "cuda error: out of memory")),
     ("torchvision_missing", ("no module named 'torchvision'", "torchvision")),
     (
@@ -139,22 +143,9 @@ _ERROR_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
 _EXC_LINE = re.compile(r"^([A-Za-z_][\w.]*(?:Error|Exception)):\s*(.*)$")
 
 
-def classify_error(stderr: str) -> tuple[str, str, str]:
-    """
-    Map a captured stderr to ``(category, exc_type, exc_message)``.
-
-    ``category`` is a coarse bucket from :data:`_ERROR_RULES` (``"other"`` when
-    nothing matches). ``exc_type``/``exc_message`` are scraped from the last
-    ``SomethingError: message`` line of the traceback, falling back to the last
-    non-empty line.
-    """
-    low = stderr.lower()
-    category = "other"
-    for name, needles in _ERROR_RULES:
-        if any(n in low for n in needles):
-            category = name
-            break
-
+def _extract_exception(stderr: str) -> tuple[str, str]:
+    """``(exc_type, exc_message)`` from the last ``SomethingError: msg`` line
+    of the traceback, falling back to the last non-empty line."""
     exc_type, exc_message = "Unknown", ""
     for line in reversed(stderr.splitlines()):
         m = _EXC_LINE.match(line.strip())
@@ -164,7 +155,26 @@ def classify_error(stderr: str) -> tuple[str, str, str]:
     if not exc_message:
         nonempty = [ln.strip() for ln in stderr.splitlines() if ln.strip()]
         exc_message = nonempty[-1] if nonempty else ""
-    return category, exc_type, exc_message[:300]
+    return exc_type, exc_message[:300]
+
+
+def classify_error(stderr: str) -> tuple[str, str, str]:
+    """
+    Map a captured stderr to ``(category, exc_type, exc_message)``.
+
+    Category is keyed on the **actual exception line first** (authoritative),
+    and only then on the whole log as a fallback — so an incidental keyword in
+    a warning (e.g. a ``AutoModelForVision2Seq`` deprecation notice printed
+    while a run later dies on a missing file) does not mislabel the failure.
+    ``"other"`` when nothing matches.
+    """
+    exc_type, exc_message = _extract_exception(stderr)
+    for text in (exc_message, stderr):
+        low = text.lower()
+        for name, needles in _ERROR_RULES:
+            if any(n in low for n in needles):
+                return name, exc_type, exc_message
+    return "other", exc_type, exc_message
 
 
 def _read_jsonl(path: Path) -> list[dict]:

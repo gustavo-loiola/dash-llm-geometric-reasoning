@@ -111,8 +111,22 @@ def test_ensure_png_passthrough_on_png(tmp_path: Path) -> None:
     assert out == src_png
 
 
+def test_ensure_png_returns_cached_png_without_svg(tmp_path: Path) -> None:
+    """The cluster case: the pre-rendered PNG is committed but the source
+    SVG is absent. ensure_png must return the cached PNG without touching
+    the SVG (cache check happens before the SVG-existence check)."""
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    cached = out_dir / "PPCC_1_locked_w768.png"
+    Image.new("RGB", (768, 600), (255, 255, 255)).save(cached, format="PNG")
+    missing_svg = tmp_path / "experiments" / "img_locked" / "PPCC_1.svg"  # absent
+    out = ensure_png(missing_svg, out_dir=out_dir, condition="locked", width_px=768)
+    assert out == cached
+
+
 def test_ensure_png_missing_input_raises(tmp_path: Path) -> None:
-    with pytest.raises(FileNotFoundError):
+    """Cache MISS + absent SVG → the only case that still raises."""
+    with pytest.raises(FileNotFoundError, match="no cached PNG|No cached PNG"):
         ensure_png(tmp_path / "does_not_exist.svg", out_dir=tmp_path / "out")
 
 

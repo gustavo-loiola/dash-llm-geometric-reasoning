@@ -20,12 +20,15 @@ for the existing Qwen2-VL / LLaVA-OneVision caches).
 from __future__ import annotations
 
 import platform
+import types
 from typing import Any
 
+import pytest
 import torch
 import transformers
 
-from src.llm.adapters.hf_qwen_vl import HFQwenVLAdapter
+from src.llm.adapters import hf_qwen_vl
+from src.llm.adapters.hf_qwen_vl import HFQwenVLAdapter, _load_vision_lm
 from src.llm.adapters.hf_transformers import (
     _plan_model_load,
     _resolve_dtype,
@@ -179,3 +182,79 @@ def test_vision_dtype_string_contract() -> None:
     assert _resolve_dtype("float32") is torch.float32
     assert _resolve_dtype(torch.float16) is torch.float16
     assert _resolve_dtype("auto") == "auto"
+
+
+# ----- _load_vision_lm: AutoModelForImageTextToText / Vision2Seq fallback -----
+#
+# transformers 4.57.1 registers Gemma 3 ONLY under AutoModelForImageTextToText,
+# not AutoModelForVision2Seq (the cause of the Gemma-3 smoke failures). The
+# loader tries ImageTextToText first, falls back to Vision2Seq for older models
+# / the 4.45.2 CPU env. These tests stub the Auto classes (no model load).
+
+
+class _FakeAuto:
+    """Stand-in for an Auto class: succeeds, or raises the 'unrecognized
+    configuration' ValueError that triggers the fallback."""
+
+    def __init__(self, recognizes: bool) -> None:
+        self.recognizes = recognizes
+        self.called = False
+
+    def from_pretrained(self, model_id: str, **_: Any) -> str:
+        self.called = True
+        if not self.recognizes:
+            raise ValueError(f"Unrecognized configuration class for {model_id}")
+        return f"MODEL[{model_id}]"
+
+
+def test_load_vision_lm_prefers_image_text_to_text(monkeypatch) -> None:
+    itt, v2s = _FakeAuto(recognizes=True), _FakeAuto(recognizes=True)
+    monkeypatch.setattr(
+        hf_qwen_vl,
+        "transformers",
+        types.SimpleNamespace(
+            AutoModelForImageTextToText=itt, AutoModelForVision2Seq=v2s
+        ),
+    )
+    assert _load_vision_lm("foo/bar") == "MODEL[foo/bar]"
+    assert itt.called and not v2s.called  # first class wins; no needless fallback
+
+
+def test_load_vision_lm_falls_back_to_vision2seq(monkeypatch) -> None:
+    """ImageTextToText doesn't recognize it → fall back to Vision2Seq."""
+    itt, v2s = _FakeAuto(recognizes=False), _FakeAuto(recognizes=True)
+    monkeypatch.setattr(
+        hf_qwen_vl,
+        "transformers",
+        types.SimpleNamespace(
+            AutoModelForImageTextToText=itt, AutoModelForVision2Seq=v2s
+        ),
+    )
+    assert _load_vision_lm("g/3") == "MODEL[g/3]"
+    assert itt.called and v2s.called
+
+
+def test_load_vision_lm_skips_absent_class(monkeypatch) -> None:
+    """Older transformers (4.45.2) lacks AutoModelForImageTextToText → the
+    loader skips it and uses Vision2Seq."""
+    v2s = _FakeAuto(recognizes=True)
+    monkeypatch.setattr(
+        hf_qwen_vl,
+        "transformers",
+        types.SimpleNamespace(AutoModelForVision2Seq=v2s),  # no ITT attr
+    )
+    assert _load_vision_lm("y") == "MODEL[y]"
+    assert v2s.called
+
+
+def test_load_vision_lm_raises_when_none_recognize(monkeypatch) -> None:
+    monkeypatch.setattr(
+        hf_qwen_vl,
+        "transformers",
+        types.SimpleNamespace(
+            AutoModelForImageTextToText=_FakeAuto(recognizes=False),
+            AutoModelForVision2Seq=_FakeAuto(recognizes=False),
+        ),
+    )
+    with pytest.raises(ValueError, match="No transformers Auto class could load"):
+        _load_vision_lm("x")

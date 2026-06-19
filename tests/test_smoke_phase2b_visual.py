@@ -89,6 +89,22 @@ def test_classify_image_token_mismatch() -> None:
     assert cat == "image_token_mismatch"
 
 
+def test_classify_missing_file_not_misled_by_warning() -> None:
+    """The committed-PNG-missing / SVG-missing case. A deprecation warning
+    mentioning AutoModelForVision2Seq must NOT relabel it as unrecognized_arch
+    — the FileNotFoundError is authoritative."""
+    stderr = (
+        "FutureWarning: AutoModelForVision2Seq is deprecated, use "
+        "AutoModelForImageTextToText.\n"
+        "Traceback (most recent call last):\n"
+        "FileNotFoundError: No cached PNG at .../PPCC_1_locked_w768.png and the "
+        "source SVG is missing: .../img_locked/PPCC_1.svg"
+    )
+    cat, typ, _ = smoke.classify_error(stderr)
+    assert cat == "missing_file"
+    assert typ == "FileNotFoundError"
+
+
 def test_classify_other_falls_back_to_last_line() -> None:
     cat, typ, msg = smoke.classify_error(
         "Traceback...\nRuntimeError: something unexpected happened"

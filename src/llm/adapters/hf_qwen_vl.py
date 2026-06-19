@@ -38,10 +38,11 @@ from typing import Any
 
 import torch
 import torch.nn.functional as F
+import transformers
 from huggingface_hub import HfApi
 from huggingface_hub.errors import HfHubHTTPError
 from PIL import Image
-from transformers import AutoModelForVision2Seq, AutoProcessor
+from transformers import AutoProcessor
 
 from src.llm.adapters.hf_transformers import (
     _plan_model_load,
@@ -68,16 +69,56 @@ SUPPORTED_MODEL_IDS_CPU = (
     "google/paligemma-3b-mix-224",  # ~3B, fixed 224x224 input
 )
 
+# transformers migrated multimodal-generation models from the older
+# ``AutoModelForVision2Seq`` to ``AutoModelForImageTextToText``. Newer models
+# (Gemma 3, ...) register ONLY under the latter; older ones (and the 4.45.2
+# CPU-validation env) under the former; Qwen-VL / LLaVA / Pixtral register
+# under both. Try ImageTextToText first, fall back to Vision2Seq.
+_VISION_LM_AUTO_CLASSES: tuple[str, ...] = (
+    "AutoModelForImageTextToText",
+    "AutoModelForVision2Seq",
+)
+
+
+def _load_vision_lm(model_id: str, **load_kwargs: Any) -> Any:
+    """
+    Load a vision-LM via the first transformers Auto class that recognizes
+    its config.
+
+    Only ``ValueError``/``KeyError`` (the "Unrecognized configuration class"
+    signal) trigger a fallback to the next class; any other error (OOM, gated
+    repo, network) propagates so the smoke test classifies it correctly.
+
+    Raises
+    ------
+    ValueError
+        If no available Auto class recognizes ``model_id``.
+    """
+    errors: list[str] = []
+    for cls_name in _VISION_LM_AUTO_CLASSES:
+        auto_cls = getattr(transformers, cls_name, None)
+        if auto_cls is None:
+            continue
+        try:
+            return auto_cls.from_pretrained(model_id, **load_kwargs)
+        except (ValueError, KeyError) as exc:
+            errors.append(f"{cls_name}: {type(exc).__name__}: {exc}")
+    raise ValueError(
+        f"No transformers Auto class could load {model_id!r}. Tried "
+        f"{', '.join(_VISION_LM_AUTO_CLASSES)}:\n" + "\n".join(errors)
+    )
+
 
 class HFQwenVLAdapter(VisionModelAdapter):
     """
     Score and generate with a CPU-resident HF vision-language model.
 
     Despite the class name, this adapter is **not Qwen-VL-specific**.
-    Any HF model that loads under ``AutoModelForVision2Seq`` and
-    exposes a chat template via ``AutoProcessor`` works with the same
-    code path — only the ``model_id`` argument changes. Confirmed
-    working in transformers 4.45.2 (CPU validation) on:
+    Any HF model that loads under ``AutoModelForImageTextToText`` or
+    ``AutoModelForVision2Seq`` (see :func:`_load_vision_lm`) and exposes a
+    chat template via ``AutoProcessor`` works with the same code path — only
+    the ``model_id`` argument changes. Confirmed working in transformers
+    4.45.2 (CPU validation) on:
 
     - ``Qwen/Qwen2-VL-2B-Instruct`` (default)
     - ``llava-hf/llava-onevision-qwen2-0.5b-ov-hf`` (~0.9B, ~2.4× faster
@@ -166,7 +207,15 @@ class HFQwenVLAdapter(VisionModelAdapter):
         )
 
         self.processor = AutoProcessor.from_pretrained(model_id)
-        self.model = AutoModelForVision2Seq.from_pretrained(model_id, **load_kwargs)
+        # Some tokenizers (e.g. Pixtral's) ship no pad token; the processor's
+        # padding=True then errors. Reuse EOS as PAD — scoring masks padded
+        # positions and only consumes prompt-length logits, so this changes
+        # no logprob.
+        tokenizer = getattr(self.processor, "tokenizer", None)
+        if tokenizer is not None and tokenizer.pad_token_id is None:
+            tokenizer.pad_token = tokenizer.eos_token
+
+        self.model = _load_vision_lm(model_id, **load_kwargs)
         if move_to_device:
             self.model = self.model.to(device)
         self.model.eval()

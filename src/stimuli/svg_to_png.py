@@ -73,13 +73,14 @@ def ensure_png(
     Raises
     ------
     FileNotFoundError
-        If ``svg_path`` does not exist.
+        Only on a cache MISS where the source SVG is also absent (e.g. on
+        the cluster, if the pre-rendered PNG was not committed). A cached
+        PNG is returned without needing the SVG.
     ImportError
-        If ``svglib`` / ``reportlab`` is not installed. The error
-        message instructs the user to ``pip install svglib reportlab``.
+        If ``svglib`` / ``reportlab`` is not installed (cache-miss path
+        only). The error message instructs the user to
+        ``pip install svglib reportlab``.
     """
-    if not svg_path.exists():
-        raise FileNotFoundError(f"SVG not found: {svg_path}")
     if width_px < 16:
         raise ValueError(
             f"width_px must be >= 16 (got {width_px}); the model "
@@ -104,9 +105,22 @@ def ensure_png(
     out_dir.mkdir(parents=True, exist_ok=True)
     png_path = out_dir / name
 
+    # Cache hit first: a pre-rendered PNG (e.g. the committed final-run
+    # 768 px set) is returned WITHOUT touching the source SVG. This is what
+    # lets the ALAMBIC cluster — which has the committed PNGs but neither the
+    # SVGs (gitignored under experiments/) nor svglib — score the diagrams.
+    # See docs/methodology_decisions.md (2026-06-18 entry, decision (4)).
     if png_path.exists():
         return png_path
 
+    # Only a cache MISS needs the SVG to rasterize.
+    if not svg_path.exists():
+        raise FileNotFoundError(
+            f"No cached PNG at {png_path} and the source SVG is missing: "
+            f"{svg_path}. The pre-rendered PNGs must be committed for the "
+            f"cluster (run src/11b_prerender_exp4_pngs.py and git add -f them) "
+            f"— the SVGs under experiments/ are not synced there."
+        )
     _convert_svg_to_png(svg_path, png_path, width_px)
     return png_path
 
