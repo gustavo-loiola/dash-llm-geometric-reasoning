@@ -1,0 +1,43 @@
+$ /home/gl288185/llms-geometric-reasoning/venv/bin/python -m src.12_run_phase2b_visual --model llava-hf/llava-onevision-qwen2-7b-ov-hf --limit 1 --image-width 768 --dtype bfloat16 --log-every 1 --output-dir /home/gl288185/llms-geometric-reasoning/results/_smoke/llava-hf--llava-onevision-qwen2-7b-ov-hf/exp4_visual --device cuda
+
+=== STDOUT ===
+Loading llava-hf/llava-onevision-qwen2-7b-ov-hf...  device=cuda  dtype=bfloat16
+  model_revision = 0d50680527681998e456c7b78950205bedd8a068
+  effective_device = cuda:0
+Loaded 1/16 Exp 4 items from data/processed/stimuli_phase1.csv  (--limit 1)
+Manifest: data/processed/exp4_visual_manifest.csv
+Writing to: results/_smoke/llava-hf--llava-onevision-qwen2-7b-ov-hf/exp4_visual
+
+
+
+=== STDERR ===
+Using a slow image processor as `use_fast` is unset and a slow processor was saved with this model. `use_fast=True` will be the default behavior in v4.52, even if the model was saved with a slow processor. This will result in minor differences in outputs. You'll still be able to use a slow processor with `use_fast=False`.
+/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/models/auto/modeling_auto.py:2284: FutureWarning: The class `AutoModelForVision2Seq` is deprecated and will be removed in v5.0. Please use `AutoModelForImageTextToText` instead.
+  warnings.warn(
+`torch_dtype` is deprecated! Use `dtype` instead!
+
+Fetching 4 files:   0%|          | 0/4 [00:00<?, ?it/s]
+Fetching 4 files:  25%|██▌       | 1/4 [02:25<07:15, 145.26s/it]
+Fetching 4 files: 100%|██████████| 4/4 [02:25<00:00, 36.32s/it] 
+
+Loading checkpoint shards:   0%|          | 0/4 [00:00<?, ?it/s]
+Loading checkpoint shards:  25%|██▌       | 1/4 [00:01<00:05,  1.84s/it]
+Loading checkpoint shards:  50%|█████     | 2/4 [00:03<00:03,  1.83s/it]
+Loading checkpoint shards:  75%|███████▌  | 3/4 [00:05<00:01,  1.76s/it]
+Loading checkpoint shards: 100%|██████████| 4/4 [00:05<00:00,  1.23s/it]
+Loading checkpoint shards: 100%|██████████| 4/4 [00:05<00:00,  1.44s/it]
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/gl288185/llms-geometric-reasoning/src/12_run_phase2b_visual.py", line 230, in <module>
+    main()
+  File "/home/gl288185/llms-geometric-reasoning/src/12_run_phase2b_visual.py", line 207, in main
+    summary = run_phase2b_visual(
+              ^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/src/runners/phase2b_visual.py", line 335, in run_phase2b_visual
+    png_path = ensure_png(
+               ^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/src/stimuli/svg_to_png.py", line 82, in ensure_png
+    raise FileNotFoundError(f"SVG not found: {svg_path}")
+FileNotFoundError: SVG not found: /home/gl288185/llms-geometric-reasoning/experiments/Hamami and Amalric 2024 - Open Mind/Experiment 4 (which also contains the imagination task B23 as its second part)/img_locked/PPCC_1.svg
+

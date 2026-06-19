@@ -1,0 +1,30 @@
+$ /home/gl288185/llms-geometric-reasoning/venv/bin/python -m src.12_run_phase2b_visual --model google/gemma-3-27b-it --limit 1 --image-width 768 --dtype bfloat16 --log-every 1 --output-dir /home/gl288185/llms-geometric-reasoning/results/_smoke/google--gemma-3-27b-it/exp4_visual --device-map auto
+
+=== STDOUT ===
+Loading google/gemma-3-27b-it...  device_map=auto  dtype=bfloat16
+
+
+=== STDERR ===
+Using a slow image processor as `use_fast` is unset and a slow processor was saved with this model. `use_fast=True` will be the default behavior in v4.52, even if the model was saved with a slow processor. This will result in minor differences in outputs. You'll still be able to use a slow processor with `use_fast=False`.
+/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/models/auto/modeling_auto.py:2284: FutureWarning: The class `AutoModelForVision2Seq` is deprecated and will be removed in v5.0. Please use `AutoModelForImageTextToText` instead.
+  warnings.warn(
+`torch_dtype` is deprecated! Use `dtype` instead!
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/gl288185/llms-geometric-reasoning/src/12_run_phase2b_visual.py", line 230, in <module>
+    main()
+  File "/home/gl288185/llms-geometric-reasoning/src/12_run_phase2b_visual.py", line 172, in main
+    adapter = HFQwenVLAdapter(
+              ^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/src/llm/adapters/hf_qwen_vl.py", line 169, in __init__
+    self.model = AutoModelForVision2Seq.from_pretrained(model_id, **load_kwargs)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/models/auto/modeling_auto.py", line 2289, in from_pretrained
+    return super().from_pretrained(pretrained_model_name_or_path, *model_args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/models/auto/auto_factory.py", line 607, in from_pretrained
+    raise ValueError(
+ValueError: Unrecognized configuration class <class 'transformers.models.gemma3.configuration_gemma3.Gemma3Config'> for this kind of AutoModel: AutoModelForVision2Seq.
+Model type should be one of BlipConfig, Blip2Config, ChameleonConfig, GitConfig, Idefics2Config, Idefics3Config, InstructBlipConfig, InstructBlipVideoConfig, Kosmos2Config, Kosmos2_5Config, LlavaConfig, LlavaNextConfig, LlavaNextVideoConfig, LlavaOnevisionConfig, Mistral3Config, MllamaConfig, Ovis2Config, PaliGemmaConfig, Pix2StructConfig, Qwen2_5_VLConfig, Qwen2VLConfig, Qwen3VLConfig, Qwen3VLMoeConfig, VideoLlavaConfig, VipLlavaConfig, VisionEncoderDecoderConfig.
+
