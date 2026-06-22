@@ -305,6 +305,46 @@ class HFQwenVLAdapter(VisionModelAdapter):
         )
         return text
 
+    def _cast_float_inputs(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        """
+        Cast floating-point processor outputs (e.g. ``pixel_values``) to the
+        model's compute dtype, in place.
+
+        Some vision towers do not auto-cast their image branch: Pixtral's
+        patch-conv raises ``Input type (FloatTensor) and weight type
+        (BFloat16) should be the same`` because the processor emits float32
+        ``pixel_values`` while the model is bf16. Qwen-VL / LLaVA cast
+        internally, so this is a no-op there. Integer tensors (``image_grid_thw``,
+        ``image_sizes``, ``token_type_ids``) are left untouched.
+        """
+        model_dtype = self.model.dtype
+        for key, value in inputs.items():
+            if torch.is_tensor(value) and value.is_floating_point():
+                inputs[key] = value.to(model_dtype)
+        return inputs
+
+    @staticmethod
+    def _extend_token_type_ids(
+        prompt_token_type_ids: torch.Tensor, n_completion: int
+    ) -> torch.Tensor:
+        """
+        Extend Gemma 3's ``token_type_ids`` over the appended completion
+        tokens (all plain text → type 0) so it spans the full ``input_ids``.
+
+        Gemma 3 builds a bidirectional image-block attention mask indexed by
+        ``token_type_ids`` (1 = image token). The scoring path concatenates
+        completion tokens onto the prompt, so the prompt-length token-type map
+        must grow to the combined length or the mask indexes out of bounds and
+        the model dies with a device-side assert (see
+        ``gemma3/modeling_gemma3.py`` ``inner_mask``).
+        """
+        completion_tt = torch.zeros(
+            (prompt_token_type_ids.size(0), n_completion),
+            dtype=prompt_token_type_ids.dtype,
+            device=prompt_token_type_ids.device,
+        )
+        return torch.cat([prompt_token_type_ids, completion_tt], dim=1)
+
     # ----- regime 2 / 3 scoring -----
 
     @torch.no_grad()
@@ -357,12 +397,20 @@ class HFQwenVLAdapter(VisionModelAdapter):
         ).to(self.input_device)
         prompt_ids = prompt_inputs.input_ids
         n_prompt = prompt_ids.size(1)
-        # Everything in prompt_inputs EXCEPT input_ids/attention_mask is
-        # cached image-related state to feed each forward pass.
-        text_only_keys = {"input_ids", "attention_mask"}
+        # Everything in prompt_inputs EXCEPT input_ids/attention_mask/
+        # token_type_ids is cached image-related state reused across forwards.
+        # token_type_ids is per-token (prompt-length) and must be re-extended
+        # for each candidate, so it is handled separately below.
+        text_only_keys = {"input_ids", "attention_mask", "token_type_ids"}
         cached_image_inputs: dict[str, Any] = {
             k: v for k, v in prompt_inputs.items() if k not in text_only_keys
         }
+        cached_image_inputs = self._cast_float_inputs(cached_image_inputs)
+        prompt_token_type_ids = (
+            prompt_inputs["token_type_ids"]
+            if "token_type_ids" in prompt_inputs
+            else None
+        )
 
         timestamp = datetime.now(timezone.utc)
         results: list[VisionCompletionScore] = []
@@ -396,6 +444,10 @@ class HFQwenVLAdapter(VisionModelAdapter):
                 "attention_mask": attention_mask,
                 **cached_image_inputs,
             }
+            if prompt_token_type_ids is not None:
+                model_kwargs["token_type_ids"] = self._extend_token_type_ids(
+                    prompt_token_type_ids, n_completion
+                )
 
             outputs = self.model(**model_kwargs)
             logits = outputs.logits
@@ -452,6 +504,10 @@ class HFQwenVLAdapter(VisionModelAdapter):
             return_tensors="pt",
             padding=True,
         ).to(self.input_device)
+        # Match the model's compute dtype (Pixtral's vision tower won't auto-cast
+        # float32 pixel_values). token_type_ids here is prompt-length, which is
+        # correct for generate's initial forward; generate extends it internally.
+        inputs = self._cast_float_inputs(inputs)
         n_prompt_tokens: int = inputs.input_ids.size(1)
 
         pad_id = self.processor.tokenizer.pad_token_id

@@ -204,6 +204,12 @@ def inspect_smoke_output(out_dir: Path) -> dict:
     logprobs = [r["sequence_logprob"] for r in scores if "sequence_logprob" in r]
     all_nonpos = bool(logprobs) and all(lp <= 0 for lp in logprobs)
 
+    image_conditions = sorted(
+        {r.get("image_condition") for r in scores if r.get("image_condition")}
+    )
+    finish_reasons = Counter(r.get("finish_reason") for r in gens)
+    n_parsed = sum(1 for r in gens if r.get("parsed_index") is not None)
+
     warnings: list[str] = []
     if not scores:
         warnings.append("no score rows produced")
@@ -211,12 +217,11 @@ def inspect_smoke_output(out_dir: Path) -> dict:
         warnings.append("some sequence_logprob > 0 (scoring contract violated)")
     if not gens:
         warnings.append("no generation rows produced")
-
-    image_conditions = sorted(
-        {r.get("image_condition") for r in scores if r.get("image_condition")}
-    )
-    finish_reasons = Counter(r.get("finish_reason") for r in gens)
-    n_parsed = sum(1 for r in gens if r.get("parsed_index") is not None)
+    elif n_parsed == 0:
+        warnings.append(
+            "generations produced but none parsed (regime-1 verbalized-FC "
+            "parser may not match this model's output format)"
+        )
 
     return {
         "n_score_rows": len(scores),
