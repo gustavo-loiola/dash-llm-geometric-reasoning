@@ -1,0 +1,28 @@
+$ /home/gl288185/llms-geometric-reasoning/venv/bin/python -m src.12_run_phase2b_visual --model google/gemma-3-4b-it --limit 1 --image-width 768 --dtype bfloat16 --log-every 1 --output-dir /home/gl288185/llms-geometric-reasoning/results/_smoke/google--gemma-3-4b-it/exp4_visual --device cuda
+
+=== STDOUT ===
+Loading google/gemma-3-4b-it...  device=cuda  dtype=bfloat16
+  model_revision = 093f9f388b31de276ce2de164bdc2081324b9767
+  effective_device = cuda:0
+Loaded 1/16 Exp 4 items from data/processed/stimuli_phase1.csv  (--limit 1)
+Manifest: data/processed/exp4_visual_manifest.csv
+Writing to: results/_smoke/google--gemma-3-4b-it/exp4_visual
+
+  [  1/1] inv_001  (scores: +15/0c  gens: +2/0c)
+
+Summary:
+  scores:      new=  15  cached=   0
+  generations: new=   2  cached=   0
+
+
+=== STDERR ===
+Using a slow image processor as `use_fast` is unset and a slow processor was saved with this model. `use_fast=True` will be the default behavior in v4.52, even if the model was saved with a slow processor. This will result in minor differences in outputs. You'll still be able to use a slow processor with `use_fast=False`.
+`torch_dtype` is deprecated! Use `dtype` instead!
+
+Fetching 2 files:   0%|          | 0/2 [00:00<?, ?it/s]
+Fetching 2 files:  50%|█████     | 1/2 [01:19<01:19, 79.83s/it]
+Fetching 2 files: 100%|██████████| 2/2 [01:19<00:00, 39.92s/it]
+
+Loading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]
+Loading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00, 38.59it/s]
+

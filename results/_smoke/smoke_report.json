@@ -1,0 +1,202 @@
+{
+  "timestamp_utc": "2026-06-22T11:56:42.859555+00:00",
+  "environment": {
+    "torch": "2.12.0+cu126",
+    "n_gpus": 2,
+    "gpus": [
+      "NVIDIA L40S",
+      "NVIDIA L40S"
+    ],
+    "transformers": "4.57.1",
+    "torchvision": "0.27.0+cu126",
+    "python": "3.12.3"
+  },
+  "image_width": 768,
+  "n_models": 8,
+  "counts": {
+    "ok": 6,
+    "ok_with_warnings": 2
+  },
+  "models": [
+    {
+      "model_id": "Qwen/Qwen2.5-VL-3B-Instruct",
+      "placement": "device cuda",
+      "dtype": "bfloat16",
+      "log_path": "results/_smoke/Qwen--Qwen2.5-VL-3B-Instruct/run.log",
+      "elapsed_s": 104.2,
+      "returncode": 0,
+      "n_score_rows": 15,
+      "n_gen_rows": 2,
+      "all_logprobs_nonpositive": true,
+      "image_conditions": [
+        "locked",
+        "none",
+        "nonlocked"
+      ],
+      "finish_reasons": {
+        "eos_token": 2
+      },
+      "n_parsed_generations": 2,
+      "warnings": [],
+      "status": "ok"
+    },
+    {
+      "model_id": "Qwen/Qwen2.5-VL-7B-Instruct",
+      "placement": "device cuda",
+      "dtype": "bfloat16",
+      "log_path": "results/_smoke/Qwen--Qwen2.5-VL-7B-Instruct/run.log",
+      "elapsed_s": 152.7,
+      "returncode": 0,
+      "n_score_rows": 15,
+      "n_gen_rows": 2,
+      "all_logprobs_nonpositive": true,
+      "image_conditions": [
+        "locked",
+        "none",
+        "nonlocked"
+      ],
+      "finish_reasons": {
+        "eos_token": 2
+      },
+      "n_parsed_generations": 2,
+      "warnings": [],
+      "status": "ok"
+    },
+    {
+      "model_id": "Qwen/Qwen2.5-VL-32B-Instruct",
+      "placement": "device-map auto",
+      "dtype": "bfloat16",
+      "log_path": "results/_smoke/Qwen--Qwen2.5-VL-32B-Instruct/run.log",
+      "elapsed_s": 683.9,
+      "returncode": 0,
+      "n_score_rows": 15,
+      "n_gen_rows": 2,
+      "all_logprobs_nonpositive": true,
+      "image_conditions": [
+        "locked",
+        "none",
+        "nonlocked"
+      ],
+      "finish_reasons": {
+        "max_new_tokens": 2
+      },
+      "n_parsed_generations": 0,
+      "warnings": [
+        "generations produced but none parsed (regime-1 verbalized-FC parser may not match this model's output format)"
+      ],
+      "status": "ok_with_warnings"
+    },
+    {
+      "model_id": "google/gemma-3-4b-it",
+      "placement": "device cuda",
+      "dtype": "bfloat16",
+      "log_path": "results/_smoke/google--gemma-3-4b-it/run.log",
+      "elapsed_s": 107.2,
+      "returncode": 0,
+      "n_score_rows": 15,
+      "n_gen_rows": 2,
+      "all_logprobs_nonpositive": true,
+      "image_conditions": [
+        "locked",
+        "none",
+        "nonlocked"
+      ],
+      "finish_reasons": {
+        "null": 2
+      },
+      "n_parsed_generations": 2,
+      "warnings": [],
+      "status": "ok"
+    },
+    {
+      "model_id": "google/gemma-3-12b-it",
+      "placement": "device cuda",
+      "dtype": "bfloat16",
+      "log_path": "results/_smoke/google--gemma-3-12b-it/run.log",
+      "elapsed_s": 239.1,
+      "returncode": 0,
+      "n_score_rows": 15,
+      "n_gen_rows": 2,
+      "all_logprobs_nonpositive": true,
+      "image_conditions": [
+        "locked",
+        "none",
+        "nonlocked"
+      ],
+      "finish_reasons": {
+        "null": 2
+      },
+      "n_parsed_generations": 2,
+      "warnings": [],
+      "status": "ok"
+    },
+    {
+      "model_id": "google/gemma-3-27b-it",
+      "placement": "device-map auto",
+      "dtype": "bfloat16",
+      "log_path": "results/_smoke/google--gemma-3-27b-it/run.log",
+      "elapsed_s": 544.0,
+      "returncode": 0,
+      "n_score_rows": 15,
+      "n_gen_rows": 2,
+      "all_logprobs_nonpositive": true,
+      "image_conditions": [
+        "locked",
+        "none",
+        "nonlocked"
+      ],
+      "finish_reasons": {
+        "null": 2
+      },
+      "n_parsed_generations": 2,
+      "warnings": [],
+      "status": "ok"
+    },
+    {
+      "model_id": "mistral-community/pixtral-12b",
+      "placement": "device cuda",
+      "dtype": "bfloat16",
+      "log_path": "results/_smoke/mistral-community--pixtral-12b/run.log",
+      "elapsed_s": 265.3,
+      "returncode": 0,
+      "n_score_rows": 15,
+      "n_gen_rows": 2,
+      "all_logprobs_nonpositive": true,
+      "image_conditions": [
+        "locked",
+        "none",
+        "nonlocked"
+      ],
+      "finish_reasons": {
+        "eos_token": 2
+      },
+      "n_parsed_generations": 0,
+      "warnings": [
+        "generations produced but none parsed (regime-1 verbalized-FC parser may not match this model's output format)"
+      ],
+      "status": "ok_with_warnings"
+    },
+    {
+      "model_id": "llava-hf/llava-onevision-qwen2-7b-ov-hf",
+      "placement": "device cuda",
+      "dtype": "bfloat16",
+      "log_path": "results/_smoke/llava-hf--llava-onevision-qwen2-7b-ov-hf/run.log",
+      "elapsed_s": 175.1,
+      "returncode": 0,
+      "n_score_rows": 15,
+      "n_gen_rows": 2,
+      "all_logprobs_nonpositive": true,
+      "image_conditions": [
+        "locked",
+        "none",
+        "nonlocked"
+      ],
+      "finish_reasons": {
+        "eos_token": 2
+      },
+      "n_parsed_generations": 2,
+      "warnings": [],
+      "status": "ok"
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+$ /home/gl288185/llms-geometric-reasoning/venv/bin/python -m src.12_run_phase2b_visual --model Qwen/Qwen2.5-VL-32B-Instruct --limit 1 --image-width 768 --dtype bfloat16 --log-every 1 --output-dir /home/gl288185/llms-geometric-reasoning/results/_smoke/Qwen--Qwen2.5-VL-32B-Instruct/exp4_visual --device-map auto
+
+=== STDOUT ===
+Loading Qwen/Qwen2.5-VL-32B-Instruct...  device_map=auto  dtype=bfloat16
+  model_revision = 7cfb30d71a1f4f49a57592323337a4a4727301da
+  effective_device = cuda:0
+Loaded 1/16 Exp 4 items from data/processed/stimuli_phase1.csv  (--limit 1)
+Manifest: data/processed/exp4_visual_manifest.csv
+Writing to: results/_smoke/Qwen--Qwen2.5-VL-32B-Instruct/exp4_visual
+
+  [  1/1] inv_001  (scores: +15/0c  gens: +2/0c)
+
+Summary:
+  scores:      new=  15  cached=   0
+  generations: new=   2  cached=   0
+
+
+=== STDERR ===
+The image processor of type `Qwen2VLImageProcessor` is now loaded as a fast processor by default, even if the model checkpoint was saved with a slow processor. This is a breaking change and may produce slightly different outputs. To continue using the slow processor, instantiate this class with `use_fast=False`. Note that this behavior will be extended to all models in a future release.
+`torch_dtype` is deprecated! Use `dtype` instead!
+
+Fetching 18 files:   0%|          | 0/18 [00:00<?, ?it/s]
+Fetching 18 files:   6%|▌         | 1/18 [04:03<1:09:07, 243.96s/it]
+Fetching 18 files:  50%|█████     | 9/18 [05:11<04:06, 27.44s/it]   
+Fetching 18 files:  56%|█████▌    | 10/18 [07:27<05:42, 42.76s/it]
+Fetching 18 files:  61%|██████    | 11/18 [08:16<05:05, 43.71s/it]
+Fetching 18 files:  67%|██████▋   | 12/18 [08:19<03:35, 35.90s/it]
+Fetching 18 files:  72%|███████▏  | 13/18 [08:22<02:23, 28.64s/it]
+Fetching 18 files:  78%|███████▊  | 14/18 [08:26<01:31, 22.85s/it]
+Fetching 18 files:  89%|████████▉ | 16/18 [08:27<00:27, 13.91s/it]
+Fetching 18 files:  94%|█████████▍| 17/18 [08:45<00:14, 14.78s/it]
+Fetching 18 files: 100%|██████████| 18/18 [08:54<00:00, 13.48s/it]
+Fetching 18 files: 100%|██████████| 18/18 [08:54<00:00, 29.71s/it]
+
+Loading checkpoint shards:   0%|          | 0/18 [00:00<?, ?it/s]
+Loading checkpoint shards:   6%|▌         | 1/18 [00:00<00:16,  1.05it/s]
+Loading checkpoint shards:  11%|█         | 2/18 [00:02<00:25,  1.58s/it]
+Loading checkpoint shards:  17%|█▋        | 3/18 [00:05<00:26,  1.79s/it]
+Loading checkpoint shards:  22%|██▏       | 4/18 [00:07<00:26,  1.87s/it]
+Loading checkpoint shards:  28%|██▊       | 5/18 [00:09<00:24,  1.92s/it]
+Loading checkpoint shards:  33%|███▎      | 6/18 [00:11<00:23,  1.95s/it]
+Loading checkpoint shards:  39%|███▉      | 7/18 [00:13<00:21,  1.97s/it]
+Loading checkpoint shards:  44%|████▍     | 8/18 [00:14<00:19,  1.96s/it]
+Loading checkpoint shards:  50%|█████     | 9/18 [00:16<00:17,  1.96s/it]
+Loading checkpoint shards:  56%|█████▌    | 10/18 [00:18<00:15,  1.96s/it]
+Loading checkpoint shards:  61%|██████    | 11/18 [00:20<00:13,  1.95s/it]
+Loading checkpoint shards:  67%|██████▋   | 12/18 [00:22<00:11,  1.96s/it]
+Loading checkpoint shards:  72%|███████▏  | 13/18 [00:24<00:09,  1.96s/it]
+Loading checkpoint shards:  78%|███████▊  | 14/18 [00:26<00:07,  1.95s/it]
+Loading checkpoint shards:  83%|████████▎ | 15/18 [00:28<00:05,  1.96s/it]
+Loading checkpoint shards:  89%|████████▉ | 16/18 [00:30<00:03,  1.96s/it]
+Loading checkpoint shards:  94%|█████████▍| 17/18 [00:32<00:01,  1.95s/it]
+Loading checkpoint shards: 100%|██████████| 18/18 [00:34<00:00,  1.82s/it]
+Loading checkpoint shards: 100%|██████████| 18/18 [00:34<00:00,  1.89s/it]
+
