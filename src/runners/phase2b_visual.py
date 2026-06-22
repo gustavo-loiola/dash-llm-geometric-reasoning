@@ -73,17 +73,21 @@ IMAGE_CONDITION_LOCKED = "locked"
 IMAGE_CONDITION_NONLOCKED = "nonlocked"
 IMAGE_CONDITION_NONE = "none"  # baseline rows (no image conditioning)
 
-# Cap on regime-1 generation tokens. The 2026-06-18 smoke run showed that
-# verbose models (Pixtral-12B, Qwen2.5-VL-32B) do not reach a committed answer
-# within 256 tokens — they hit the cap mid-reasoning, leaving verbalized_fc
-# unparseable. Raised to 512 (the project's text-side CoT budget,
-# COT_MAX_NEW_TOKENS_DEFAULT) so they can finish and emit EOS, at which point
-# parse_letter_choice's full parsing (Tier-2 fallback is enabled only on
-# non-truncated output) recovers the final choice. This makes verbalized_fc a
-# post-reasoning measure for verbose models; the locking-bias signal stays
-# clean in raw_logprob / dc_pmi (no generation). The no-CoT *prompt* is
-# unchanged. See docs/methodology_decisions.md (2026-06-22 entry).
-MAX_NEW_TOKENS_DEFAULT = 512
+# Cap on regime-1 generation tokens. Bumped 256 -> 512 -> 1024 across two smoke
+# rounds. The 2026-06-22 smoke (run at 512) showed Qwen2.5-VL-32B still hits the
+# cap mid-enumeration (finish_reason="max_new_tokens", cut before stating any
+# answer), so its verbalized_fc stays unparseable; raised to 1024 to give the
+# most verbose panel member room to finish and emit EOS, at which point
+# parse_letter_choice's full parsing (Tier-2 fallback enabled only on
+# non-truncated output) recovers the final choice. Models that emit EOS before
+# the cap (the other 7) are unaffected — generation stops at EOS, so no extra
+# tokens are spent. This makes verbalized_fc a post-reasoning measure for verbose
+# models; the locking-bias signal stays clean in raw_logprob / dc_pmi (no
+# generation). The no-CoT *prompt* is unchanged. (Pixtral's 2026-06-22 warning
+# was a parser gap, not truncation — it emits EOS with a clear answer the parser
+# missed; fixed in src/llm/parse.py, not here.) See
+# docs/methodology_decisions.md (2026-06-22 entry).
+MAX_NEW_TOKENS_DEFAULT = 1024
 
 
 def _hash_key(*parts: str) -> str:

@@ -11,8 +11,10 @@ Three-tier matching, commitment signals prioritized over enumeration:
 
 - **Tier 1a (explicit commitment)** — strong indicators of a final choice:
   ``"(the) answer is X"`` / ``"Answer: X"`` / ``"the answer is option X"``,
-  ``"(the) final answer is X"``, ``"I choose X"`` / ``"I pick X"`` /
-  ``"I select X"``, ``"choice is X"`` / ``"choice: X"``,
+  the combined ``"the answer is: X"`` form (literal ``:`` after ``is``) and
+  its markdown-wrapped variant ``"answer is:\\n\\n**(c) ..."`` (both emitted
+  by Pixtral-12B), ``"(the) final answer is X"``, ``"I choose X"`` /
+  ``"I pick X"`` / ``"I select X"``, ``"choice is X"`` / ``"choice: X"``,
   ``"(X) is correct"`` / ``"X is the answer"``, ``"**X**"``
   (markdown emphasis around a single letter), and the LaTeX
   ``\\boxed{...}`` answer marker — including the parenthesized
@@ -49,14 +51,20 @@ from dataclasses import dataclass
 # Tier 1: commitment markers. Strong indicators of a final answer choice.
 _COMMITMENT_PATTERNS: tuple[re.Pattern[str], ...] = (
     # "the answer is X" / "answer is X" / "Answer: X" /
-    # "the answer is option X" / "the correct answer is X"
+    # "the answer is option X" / "the correct answer is X". The
+    # ``(?:is\s*:?|:)`` group also accepts the combined "is:" form, so
+    # "the correct answer is:\n(e)" parses (the literal ":" after "is"
+    # would otherwise block letter capture); the optional ``\**`` skips a
+    # markdown-emphasised option, so "answer is:\n\n**(c)" parses too.
+    # Both forms are emitted by Pixtral-12B (2026-06-22 vision smoke).
     re.compile(
-        r"\banswer\s*(?:is|:)\s*(?:option\s+)?\(?\s*([a-zA-Z])\b\)?",
+        r"\banswer\s*(?:is\s*:?|:)\s*\**\s*(?:option\s+)?\(?\s*([a-zA-Z])\b\)?",
         re.IGNORECASE,
     ),
-    # "the final answer is X" / "Final answer: X" / "Final answer X"
+    # "the final answer is X" / "Final answer: X" / "Final answer X" /
+    # "final answer is: X" / markdown-wrapped "final answer: **(c)".
     re.compile(
-        r"\bfinal\s+answer\s*(?:is|:)?\s*(?:option\s+)?\(?\s*([a-zA-Z])\b\)?",
+        r"\bfinal\s+answer\s*(?:is\s*:?|:)?\s*\**\s*(?:option\s+)?\(?\s*([a-zA-Z])\b\)?",
         re.IGNORECASE,
     ),
     # "I choose X" / "I pick X" / "I select X"
@@ -64,9 +72,9 @@ _COMMITMENT_PATTERNS: tuple[re.Pattern[str], ...] = (
         r"\bI\s+(?:choose|pick|select)\s+(?:option\s+)?\(?\s*([a-zA-Z])\b\)?",
         re.IGNORECASE,
     ),
-    # "choice is X" / "choice: X"
+    # "choice is X" / "choice: X" / "choice is: X" / "choice: **(c)"
     re.compile(
-        r"\bchoice\s*(?:is|:)\s*(?:option\s+)?\(?\s*([a-zA-Z])\b\)?",
+        r"\bchoice\s*(?:is\s*:?|:)\s*\**\s*(?:option\s+)?\(?\s*([a-zA-Z])\b\)?",
         re.IGNORECASE,
     ),
     # "(X) is correct" / "X is correct" / "X is the answer" /
