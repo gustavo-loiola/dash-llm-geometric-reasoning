@@ -8,6 +8,11 @@ Loaded 1/16 Exp 4 items from data/processed/stimuli_phase1.csv  (--limit 1)
 Manifest: data/processed/exp4_visual_manifest.csv
 Writing to: results/_smoke/google--gemma-3-27b-it/exp4_visual
 
+  [  1/1] inv_001  (scores: +15/0c  gens: +2/0c)
+
+Summary:
+  scores:      new=  15  cached=   0
+  generations: new=   2  cached=   0
 
 
 === STDERR ===
@@ -15,133 +20,29 @@ Using a slow image processor as `use_fast` is unset and a slow processor was sav
 `torch_dtype` is deprecated! Use `dtype` instead!
 
 Fetching 12 files:   0%|          | 0/12 [00:00<?, ?it/s]
-Fetching 12 files:   8%|▊         | 1/12 [05:13<57:28, 313.46s/it]
-Fetching 12 files:  25%|██▌       | 3/12 [05:21<12:36, 84.08s/it] 
-Fetching 12 files:  67%|██████▋   | 8/12 [05:22<01:32, 23.24s/it]
-Fetching 12 files:  75%|███████▌  | 9/12 [06:43<01:39, 33.29s/it]
-Fetching 12 files:  83%|████████▎ | 10/12 [07:26<01:10, 35.07s/it]
-Fetching 12 files:  92%|█████████▏| 11/12 [07:29<00:28, 28.02s/it]
-Fetching 12 files: 100%|██████████| 12/12 [07:29<00:00, 37.44s/it]
+Fetching 12 files:   8%|▊         | 1/12 [05:21<58:57, 321.59s/it]
+Fetching 12 files:  25%|██▌       | 3/12 [05:25<12:42, 84.75s/it] 
+Fetching 12 files:  33%|███▎      | 4/12 [05:25<07:24, 55.53s/it]
+Fetching 12 files:  42%|████▏     | 5/12 [05:26<04:21, 37.36s/it]
+Fetching 12 files:  50%|█████     | 6/12 [05:27<02:34, 25.78s/it]
+Fetching 12 files:  67%|██████▋   | 8/12 [05:28<00:54, 13.70s/it]
+Fetching 12 files:  75%|███████▌  | 9/12 [06:45<01:29, 29.84s/it]
+Fetching 12 files:  83%|████████▎ | 10/12 [07:41<01:13, 36.76s/it]
+Fetching 12 files:  92%|█████████▏| 11/12 [07:42<00:26, 26.79s/it]
+Fetching 12 files: 100%|██████████| 12/12 [07:42<00:00, 38.50s/it]
 
 Loading checkpoint shards:   0%|          | 0/12 [00:00<?, ?it/s]
-Loading checkpoint shards:   8%|▊         | 1/12 [00:02<00:28,  2.59s/it]
-Loading checkpoint shards:  17%|█▋        | 2/12 [00:05<00:25,  2.54s/it]
-Loading checkpoint shards:  25%|██▌       | 3/12 [00:07<00:22,  2.53s/it]
-Loading checkpoint shards:  33%|███▎      | 4/12 [00:10<00:20,  2.53s/it]
-Loading checkpoint shards:  42%|████▏     | 5/12 [00:12<00:17,  2.54s/it]
-Loading checkpoint shards:  50%|█████     | 6/12 [00:15<00:15,  2.55s/it]
-Loading checkpoint shards:  58%|█████▊    | 7/12 [00:17<00:12,  2.55s/it]
-Loading checkpoint shards:  67%|██████▋   | 8/12 [00:20<00:10,  2.54s/it]
-Loading checkpoint shards:  75%|███████▌  | 9/12 [00:22<00:07,  2.53s/it]
-Loading checkpoint shards:  83%|████████▎ | 10/12 [00:25<00:05,  2.52s/it]
-Loading checkpoint shards:  92%|█████████▏| 11/12 [00:27<00:02,  2.52s/it]
+Loading checkpoint shards:   8%|▊         | 1/12 [00:02<00:29,  2.64s/it]
+Loading checkpoint shards:  17%|█▋        | 2/12 [00:05<00:25,  2.60s/it]
+Loading checkpoint shards:  25%|██▌       | 3/12 [00:07<00:23,  2.61s/it]
+Loading checkpoint shards:  33%|███▎      | 4/12 [00:10<00:20,  2.58s/it]
+Loading checkpoint shards:  42%|████▏     | 5/12 [00:12<00:18,  2.57s/it]
+Loading checkpoint shards:  50%|█████     | 6/12 [00:15<00:15,  2.56s/it]
+Loading checkpoint shards:  58%|█████▊    | 7/12 [00:18<00:12,  2.57s/it]
+Loading checkpoint shards:  67%|██████▋   | 8/12 [00:20<00:10,  2.58s/it]
+Loading checkpoint shards:  75%|███████▌  | 9/12 [00:23<00:07,  2.55s/it]
+Loading checkpoint shards:  83%|████████▎ | 10/12 [00:25<00:05,  2.53s/it]
+Loading checkpoint shards:  92%|█████████▏| 11/12 [00:28<00:02,  2.52s/it]
 Loading checkpoint shards: 100%|██████████| 12/12 [00:28<00:00,  1.82s/it]
-Loading checkpoint shards: 100%|██████████| 12/12 [00:28<00:00,  2.34s/it]
-/pytorch/aten/src/ATen/native/cuda/IndexKernel.cu:111: operator(): block: [0,0,0], thread: [68,0,0] Assertion `-sizes[i] <= index && index < sizes[i] && "index out of bounds"` failed.
-/pytorch/aten/src/ATen/native/cuda/IndexKernel.cu:111: operator(): block: [0,0,0], thread: [69,0,0] Assertion `-sizes[i] <= index && index < sizes[i] && "index out of bounds"` failed.
-/pytorch/aten/src/ATen/native/cuda/IndexKernel.cu:111: operator(): block: [0,0,0], thread: [70,0,0] Assertion `-sizes[i] <= index && index < sizes[i] && "index out of bounds"` failed.
-/pytorch/aten/src/ATen/native/cuda/IndexKernel.cu:111: operator(): block: [0,0,0], thread: [71,0,0] Assertion `-sizes[i] <= index && index < sizes[i] && "index out of bounds"` failed.
-/pytorch/aten/src/ATen/native/cuda/IndexKernel.cu:111: operator(): block: [0,0,0], thread: [72,0,0] Assertion `-sizes[i] <= index && index < sizes[i] && "index out of bounds"` failed.
-/pytorch/aten/src/ATen/native/cuda/IndexKernel.cu:111: operator(): block: [0,0,0], thread: [73,0,0] Assertion `-sizes[i] <= index && index < sizes[i] && "index out of bounds"` failed.
-Traceback (most recent call last):
-  File "<frozen runpy>", line 198, in _run_module_as_main
-  File "<frozen runpy>", line 88, in _run_code
-  File "/home/gl288185/llms-geometric-reasoning/src/12_run_phase2b_visual.py", line 230, in <module>
-    main()
-  File "/home/gl288185/llms-geometric-reasoning/src/12_run_phase2b_visual.py", line 207, in main
-    summary = run_phase2b_visual(
-              ^^^^^^^^^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/src/runners/phase2b_visual.py", line 315, in run_phase2b_visual
-    score = adapter.score_completions(baseline_blocks, [], [cand_text])[0]
-            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/utils/_contextlib.py", line 124, in decorate_context
-    return func(*args, **kwargs)
-           ^^^^^^^^^^^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/src/llm/adapters/hf_qwen_vl.py", line 400, in score_completions
-    outputs = self.model(**model_kwargs)
-              ^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1778, in _wrapped_call_impl
-    return self._call_impl(*args, **kwargs)
-           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1789, in _call_impl
-    return forward_call(*args, **kwargs)
-           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/accelerate/hooks.py", line 170, in new_forward
-    output = module._old_forward(*args, **kwargs)
-             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/models/gemma3/modeling_gemma3.py", line 1100, in forward
-    outputs = self.model(
-              ^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1778, in _wrapped_call_impl
-    return self._call_impl(*args, **kwargs)
-           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1789, in _call_impl
-    return forward_call(*args, **kwargs)
-           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/utils/generic.py", line 918, in wrapper
-    output = func(self, *args, **kwargs)
-             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/models/gemma3/modeling_gemma3.py", line 953, in forward
-    "full_attention": create_causal_mask(**mask_kwargs),
-                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/masking_utils.py", line 825, in create_causal_mask
-    causal_mask = mask_interface(
-                  ^^^^^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/masking_utils.py", line 392, in sdpa_mask_recent_torch
-    causal_mask = _vmap_for_bhqkv(mask_function)(batch_arange, head_arange, cache_position, kv_arange)
-                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/_functorch/apis.py", line 220, in wrapped
-    return vmap_impl(
-           ^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/_functorch/vmap.py", line 316, in vmap_impl
-    return _flat_vmap(
-           ^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/_functorch/vmap.py", line 507, in _flat_vmap
-    batched_outputs = func(*batched_inputs, **kwargs)
-                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/_functorch/apis.py", line 220, in wrapped
-    return vmap_impl(
-           ^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/_functorch/vmap.py", line 316, in vmap_impl
-    return _flat_vmap(
-           ^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/_functorch/vmap.py", line 507, in _flat_vmap
-    batched_outputs = func(*batched_inputs, **kwargs)
-                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/_functorch/apis.py", line 220, in wrapped
-    return vmap_impl(
-           ^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/_functorch/vmap.py", line 316, in vmap_impl
-    return _flat_vmap(
-           ^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/_functorch/vmap.py", line 507, in _flat_vmap
-    batched_outputs = func(*batched_inputs, **kwargs)
-                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/_functorch/apis.py", line 220, in wrapped
-    return vmap_impl(
-           ^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/_functorch/vmap.py", line 316, in vmap_impl
-    return _flat_vmap(
-           ^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/_functorch/vmap.py", line 507, in _flat_vmap
-    batched_outputs = func(*batched_inputs, **kwargs)
-                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/masking_utils.py", line 54, in and_mask
-    result = result & mask(batch_idx, head_idx, q_idx, kv_idx).to(result.device)
-                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/masking_utils.py", line 68, in or_mask
-    result = result | mask(batch_idx, head_idx, q_idx, kv_idx).to(result.device)
-                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/models/gemma3/modeling_gemma3.py", line 754, in inner_mask
-    same_image_block = image_group_ids[batch_idx, q_idx] == image_group_ids_at_kv_idx
-                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/_dynamo/_trace_wrapped_higher_order_op.py", line 158, in __torch_function__
-    return func(*args, **(kwargs or {}))
-           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-torch.AcceleratorError: CUDA error: device-side assert triggered
-Search for `cudaErrorAssert' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.
-CUDA kernel errors might be asynchronously reported at some other API call, so the stacktrace below might be incorrect.
-For debugging consider passing CUDA_LAUNCH_BLOCKING=1
-Compile with `TORCH_USE_CUDA_DSA` to enable device-side assertions.
-
+Loading checkpoint shards: 100%|██████████| 12/12 [00:28<00:00,  2.36s/it]
 

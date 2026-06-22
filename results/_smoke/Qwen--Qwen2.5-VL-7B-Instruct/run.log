@@ -20,10 +20,10 @@ The image processor of type `Qwen2VLImageProcessor` is now loaded as a fast proc
 `torch_dtype` is deprecated! Use `dtype` instead!
 
 Fetching 5 files:   0%|          | 0/5 [00:00<?, ?it/s]
-Fetching 5 files:  20%|██        | 1/5 [02:15<09:03, 135.80s/it]
-Fetching 5 files:  40%|████      | 2/5 [02:17<02:50, 56.75s/it] 
-Fetching 5 files: 100%|██████████| 5/5 [02:17<00:00, 27.44s/it]
+Fetching 5 files:  20%|██        | 1/5 [02:07<08:29, 127.42s/it]
+Fetching 5 files:  40%|████      | 2/5 [02:09<02:41, 53.75s/it] 
+Fetching 5 files: 100%|██████████| 5/5 [02:09<00:00, 25.92s/it]
 
 Loading checkpoint shards:   0%|          | 0/5 [00:00<?, ?it/s]
-Loading checkpoint shards: 100%|██████████| 5/5 [00:00<00:00, 116.58it/s]
+Loading checkpoint shards: 100%|██████████| 5/5 [00:00<00:00, 116.08it/s]
 
