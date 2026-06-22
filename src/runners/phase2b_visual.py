@@ -73,9 +73,17 @@ IMAGE_CONDITION_LOCKED = "locked"
 IMAGE_CONDITION_NONLOCKED = "nonlocked"
 IMAGE_CONDITION_NONE = "none"  # baseline rows (no image conditioning)
 
-# Default cap on regime-1 generation tokens — matches the Phase-1
-# default and is enough for the model to commit to a letter.
-MAX_NEW_TOKENS_DEFAULT = 256
+# Cap on regime-1 generation tokens. The 2026-06-18 smoke run showed that
+# verbose models (Pixtral-12B, Qwen2.5-VL-32B) do not reach a committed answer
+# within 256 tokens — they hit the cap mid-reasoning, leaving verbalized_fc
+# unparseable. Raised to 512 (the project's text-side CoT budget,
+# COT_MAX_NEW_TOKENS_DEFAULT) so they can finish and emit EOS, at which point
+# parse_letter_choice's full parsing (Tier-2 fallback is enabled only on
+# non-truncated output) recovers the final choice. This makes verbalized_fc a
+# post-reasoning measure for verbose models; the locking-bias signal stays
+# clean in raw_logprob / dc_pmi (no generation). The no-CoT *prompt* is
+# unchanged. See docs/methodology_decisions.md (2026-06-22 entry).
+MAX_NEW_TOKENS_DEFAULT = 512
 
 
 def _hash_key(*parts: str) -> str:
