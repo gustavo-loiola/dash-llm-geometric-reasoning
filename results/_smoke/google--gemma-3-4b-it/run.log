@@ -2,29 +2,126 @@ $ /home/gl288185/llms-geometric-reasoning/venv/bin/python -m src.12_run_phase2b_
 
 === STDOUT ===
 Loading google/gemma-3-4b-it...  device=cuda  dtype=bfloat16
+  model_revision = 093f9f388b31de276ce2de164bdc2081324b9767
+  effective_device = cuda:0
+Loaded 1/16 Exp 4 items from data/processed/stimuli_phase1.csv  (--limit 1)
+Manifest: data/processed/exp4_visual_manifest.csv
+Writing to: results/_smoke/google--gemma-3-4b-it/exp4_visual
+
 
 
 === STDERR ===
 Using a slow image processor as `use_fast` is unset and a slow processor was saved with this model. `use_fast=True` will be the default behavior in v4.52, even if the model was saved with a slow processor. This will result in minor differences in outputs. You'll still be able to use a slow processor with `use_fast=False`.
-/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/models/auto/modeling_auto.py:2284: FutureWarning: The class `AutoModelForVision2Seq` is deprecated and will be removed in v5.0. Please use `AutoModelForImageTextToText` instead.
-  warnings.warn(
 `torch_dtype` is deprecated! Use `dtype` instead!
+
+Fetching 2 files:   0%|          | 0/2 [00:00<?, ?it/s]
+Fetching 2 files:  50%|█████     | 1/2 [01:13<01:13, 73.64s/it]
+Fetching 2 files: 100%|██████████| 2/2 [01:13<00:00, 36.82s/it]
+
+Loading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]
+Loading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00, 38.15it/s]
+/pytorch/aten/src/ATen/native/cuda/IndexKernel.cu:111: operator(): block: [0,0,0], thread: [68,0,0] Assertion `-sizes[i] <= index && index < sizes[i] && "index out of bounds"` failed.
+/pytorch/aten/src/ATen/native/cuda/IndexKernel.cu:111: operator(): block: [0,0,0], thread: [69,0,0] Assertion `-sizes[i] <= index && index < sizes[i] && "index out of bounds"` failed.
+/pytorch/aten/src/ATen/native/cuda/IndexKernel.cu:111: operator(): block: [0,0,0], thread: [70,0,0] Assertion `-sizes[i] <= index && index < sizes[i] && "index out of bounds"` failed.
+/pytorch/aten/src/ATen/native/cuda/IndexKernel.cu:111: operator(): block: [0,0,0], thread: [71,0,0] Assertion `-sizes[i] <= index && index < sizes[i] && "index out of bounds"` failed.
+/pytorch/aten/src/ATen/native/cuda/IndexKernel.cu:111: operator(): block: [0,0,0], thread: [72,0,0] Assertion `-sizes[i] <= index && index < sizes[i] && "index out of bounds"` failed.
+/pytorch/aten/src/ATen/native/cuda/IndexKernel.cu:111: operator(): block: [0,0,0], thread: [73,0,0] Assertion `-sizes[i] <= index && index < sizes[i] && "index out of bounds"` failed.
 Traceback (most recent call last):
   File "<frozen runpy>", line 198, in _run_module_as_main
   File "<frozen runpy>", line 88, in _run_code
   File "/home/gl288185/llms-geometric-reasoning/src/12_run_phase2b_visual.py", line 230, in <module>
     main()
-  File "/home/gl288185/llms-geometric-reasoning/src/12_run_phase2b_visual.py", line 172, in main
-    adapter = HFQwenVLAdapter(
-              ^^^^^^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/src/llm/adapters/hf_qwen_vl.py", line 169, in __init__
-    self.model = AutoModelForVision2Seq.from_pretrained(model_id, **load_kwargs)
-                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/models/auto/modeling_auto.py", line 2289, in from_pretrained
-    return super().from_pretrained(pretrained_model_name_or_path, *model_args, **kwargs)
-           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/models/auto/auto_factory.py", line 607, in from_pretrained
-    raise ValueError(
-ValueError: Unrecognized configuration class <class 'transformers.models.gemma3.configuration_gemma3.Gemma3Config'> for this kind of AutoModel: AutoModelForVision2Seq.
-Model type should be one of BlipConfig, Blip2Config, ChameleonConfig, GitConfig, Idefics2Config, Idefics3Config, InstructBlipConfig, InstructBlipVideoConfig, Kosmos2Config, Kosmos2_5Config, LlavaConfig, LlavaNextConfig, LlavaNextVideoConfig, LlavaOnevisionConfig, Mistral3Config, MllamaConfig, Ovis2Config, PaliGemmaConfig, Pix2StructConfig, Qwen2_5_VLConfig, Qwen2VLConfig, Qwen3VLConfig, Qwen3VLMoeConfig, VideoLlavaConfig, VipLlavaConfig, VisionEncoderDecoderConfig.
+  File "/home/gl288185/llms-geometric-reasoning/src/12_run_phase2b_visual.py", line 207, in main
+    summary = run_phase2b_visual(
+              ^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/src/runners/phase2b_visual.py", line 315, in run_phase2b_visual
+    score = adapter.score_completions(baseline_blocks, [], [cand_text])[0]
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/utils/_contextlib.py", line 124, in decorate_context
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/src/llm/adapters/hf_qwen_vl.py", line 400, in score_completions
+    outputs = self.model(**model_kwargs)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1778, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1789, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/models/gemma3/modeling_gemma3.py", line 1100, in forward
+    outputs = self.model(
+              ^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1778, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1789, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/utils/generic.py", line 918, in wrapper
+    output = func(self, *args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/models/gemma3/modeling_gemma3.py", line 953, in forward
+    "full_attention": create_causal_mask(**mask_kwargs),
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/masking_utils.py", line 825, in create_causal_mask
+    causal_mask = mask_interface(
+                  ^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/masking_utils.py", line 392, in sdpa_mask_recent_torch
+    causal_mask = _vmap_for_bhqkv(mask_function)(batch_arange, head_arange, cache_position, kv_arange)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/_functorch/apis.py", line 220, in wrapped
+    return vmap_impl(
+           ^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/_functorch/vmap.py", line 316, in vmap_impl
+    return _flat_vmap(
+           ^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/_functorch/vmap.py", line 507, in _flat_vmap
+    batched_outputs = func(*batched_inputs, **kwargs)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/_functorch/apis.py", line 220, in wrapped
+    return vmap_impl(
+           ^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/_functorch/vmap.py", line 316, in vmap_impl
+    return _flat_vmap(
+           ^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/_functorch/vmap.py", line 507, in _flat_vmap
+    batched_outputs = func(*batched_inputs, **kwargs)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/_functorch/apis.py", line 220, in wrapped
+    return vmap_impl(
+           ^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/_functorch/vmap.py", line 316, in vmap_impl
+    return _flat_vmap(
+           ^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/_functorch/vmap.py", line 507, in _flat_vmap
+    batched_outputs = func(*batched_inputs, **kwargs)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/_functorch/apis.py", line 220, in wrapped
+    return vmap_impl(
+           ^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/_functorch/vmap.py", line 316, in vmap_impl
+    return _flat_vmap(
+           ^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/_functorch/vmap.py", line 507, in _flat_vmap
+    batched_outputs = func(*batched_inputs, **kwargs)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/masking_utils.py", line 54, in and_mask
+    result = result & mask(batch_idx, head_idx, q_idx, kv_idx).to(result.device)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/masking_utils.py", line 68, in or_mask
+    result = result | mask(batch_idx, head_idx, q_idx, kv_idx).to(result.device)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/models/gemma3/modeling_gemma3.py", line 754, in inner_mask
+    same_image_block = image_group_ids[batch_idx, q_idx] == image_group_ids_at_kv_idx
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/_dynamo/_trace_wrapped_higher_order_op.py", line 158, in __torch_function__
+    return func(*args, **(kwargs or {}))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+torch.AcceleratorError: CUDA error: device-side assert triggered
+Search for `cudaErrorAssert' in https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__TYPES.html for more information.
+CUDA kernel errors might be asynchronously reported at some other API call, so the stacktrace below might be incorrect.
+For debugging consider passing CUDA_LAUNCH_BLOCKING=1
+Compile with `TORCH_USE_CUDA_DSA` to enable device-side assertions.
+
 

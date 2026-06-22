@@ -8,34 +8,22 @@ Loaded 1/16 Exp 4 items from data/processed/stimuli_phase1.csv  (--limit 1)
 Manifest: data/processed/exp4_visual_manifest.csv
 Writing to: results/_smoke/Qwen--Qwen2.5-VL-7B-Instruct/exp4_visual
 
+  [  1/1] inv_001  (scores: +0/15c  gens: +0/2c)
+
+Summary:
+  scores:      new=   0  cached=  15
+  generations: new=   0  cached=   2
 
 
 === STDERR ===
 The image processor of type `Qwen2VLImageProcessor` is now loaded as a fast processor by default, even if the model checkpoint was saved with a slow processor. This is a breaking change and may produce slightly different outputs. To continue using the slow processor, instantiate this class with `use_fast=False`. Note that this behavior will be extended to all models in a future release.
-/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/models/auto/modeling_auto.py:2284: FutureWarning: The class `AutoModelForVision2Seq` is deprecated and will be removed in v5.0. Please use `AutoModelForImageTextToText` instead.
-  warnings.warn(
 `torch_dtype` is deprecated! Use `dtype` instead!
 
 Fetching 5 files:   0%|          | 0/5 [00:00<?, ?it/s]
-Fetching 5 files:  20%|██        | 1/5 [02:06<08:26, 126.58s/it]
-Fetching 5 files:  40%|████      | 2/5 [02:06<02:36, 52.19s/it] 
-Fetching 5 files:  80%|████████  | 4/5 [02:07<00:19, 19.59s/it]
-Fetching 5 files: 100%|██████████| 5/5 [02:07<00:00, 25.41s/it]
+Fetching 5 files:  20%|██        | 1/5 [02:15<09:03, 135.80s/it]
+Fetching 5 files:  40%|████      | 2/5 [02:17<02:50, 56.75s/it] 
+Fetching 5 files: 100%|██████████| 5/5 [02:17<00:00, 27.44s/it]
 
 Loading checkpoint shards:   0%|          | 0/5 [00:00<?, ?it/s]
-Loading checkpoint shards: 100%|██████████| 5/5 [00:00<00:00, 115.24it/s]
-Traceback (most recent call last):
-  File "<frozen runpy>", line 198, in _run_module_as_main
-  File "<frozen runpy>", line 88, in _run_code
-  File "/home/gl288185/llms-geometric-reasoning/src/12_run_phase2b_visual.py", line 230, in <module>
-    main()
-  File "/home/gl288185/llms-geometric-reasoning/src/12_run_phase2b_visual.py", line 207, in main
-    summary = run_phase2b_visual(
-              ^^^^^^^^^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/src/runners/phase2b_visual.py", line 335, in run_phase2b_visual
-    png_path = ensure_png(
-               ^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/src/stimuli/svg_to_png.py", line 82, in ensure_png
-    raise FileNotFoundError(f"SVG not found: {svg_path}")
-FileNotFoundError: SVG not found: /home/gl288185/llms-geometric-reasoning/experiments/Hamami and Amalric 2024 - Open Mind/Experiment 4 (which also contains the imagination task B23 as its second part)/img_locked/PPCC_1.svg
+Loading checkpoint shards: 100%|██████████| 5/5 [00:00<00:00, 116.58it/s]
 

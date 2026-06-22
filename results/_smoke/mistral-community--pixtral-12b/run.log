@@ -12,16 +12,14 @@ Writing to: results/_smoke/mistral-community--pixtral-12b/exp4_visual
 
 === STDERR ===
 Using a slow image processor as `use_fast` is unset and a slow processor was saved with this model. `use_fast=True` will be the default behavior in v4.52, even if the model was saved with a slow processor. This will result in minor differences in outputs. You'll still be able to use a slow processor with `use_fast=False`.
-/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/models/auto/modeling_auto.py:2284: FutureWarning: The class `AutoModelForVision2Seq` is deprecated and will be removed in v5.0. Please use `AutoModelForImageTextToText` instead.
-  warnings.warn(
 `torch_dtype` is deprecated! Use `dtype` instead!
 
 Fetching 6 files:   0%|          | 0/6 [00:00<?, ?it/s]
-Fetching 6 files:  17%|█▋        | 1/6 [03:15<16:15, 195.08s/it]
-Fetching 6 files: 100%|██████████| 6/6 [03:15<00:00, 32.53s/it] 
+Fetching 6 files:  17%|█▋        | 1/6 [03:17<16:27, 197.52s/it]
+Fetching 6 files: 100%|██████████| 6/6 [03:17<00:00, 32.92s/it] 
 
 Loading checkpoint shards:   0%|          | 0/6 [00:00<?, ?it/s]
-Loading checkpoint shards: 100%|██████████| 6/6 [00:00<00:00, 161.54it/s]
+Loading checkpoint shards: 100%|██████████| 6/6 [00:00<00:00, 163.11it/s]
 Traceback (most recent call last):
   File "<frozen runpy>", line 198, in _run_module_as_main
   File "<frozen runpy>", line 88, in _run_code
@@ -30,28 +28,65 @@ Traceback (most recent call last):
   File "/home/gl288185/llms-geometric-reasoning/src/12_run_phase2b_visual.py", line 207, in main
     summary = run_phase2b_visual(
               ^^^^^^^^^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/src/runners/phase2b_visual.py", line 315, in run_phase2b_visual
-    score = adapter.score_completions(baseline_blocks, [], [cand_text])[0]
-            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/src/runners/phase2b_visual.py", line 350, in run_phase2b_visual
+    score = adapter.score_completions(
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^
   File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/utils/_contextlib.py", line 124, in decorate_context
     return func(*args, **kwargs)
            ^^^^^^^^^^^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/src/llm/adapters/hf_qwen_vl.py", line 303, in score_completions
-    prompt_inputs = self.processor(
-                    ^^^^^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/models/pixtral/processing_pixtral.py", line 208, in __call__
-    text_inputs = self.tokenizer(prompt_strings, **output_kwargs["text_kwargs"], return_tensors=None)
-                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/tokenization_utils_base.py", line 2938, in __call__
-    encodings = self._call_one(text=text, text_pair=text_pair, **all_kwargs)
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/tokenization_utils_base.py", line 3026, in _call_one
-    return self.batch_encode_plus(
-           ^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/tokenization_utils_base.py", line 3218, in batch_encode_plus
-    padding_strategy, truncation_strategy, max_length, kwargs = self._get_padding_truncation_strategies(
-                                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/tokenization_utils_base.py", line 2834, in _get_padding_truncation_strategies
-    raise ValueError(
-ValueError: Asking to pad but the tokenizer does not have a padding token. Please select a token to use as `pad_token` `(tokenizer.pad_token = tokenizer.eos_token e.g.)` or add a new pad token via `tokenizer.add_special_tokens({'pad_token': '[PAD]'})`.
+  File "/home/gl288185/llms-geometric-reasoning/src/llm/adapters/hf_qwen_vl.py", line 400, in score_completions
+    outputs = self.model(**model_kwargs)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1778, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1789, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/utils/generic.py", line 918, in wrapper
+    output = func(self, *args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/models/llava/modeling_llava.py", line 419, in forward
+    outputs = self.model(
+              ^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1778, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1789, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/utils/generic.py", line 918, in wrapper
+    output = func(self, *args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/models/llava/modeling_llava.py", line 273, in forward
+    image_features = self.get_image_features(
+                     ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/models/llava/modeling_llava.py", line 190, in get_image_features
+    image_outputs = self.vision_tower(pixel_values, output_hidden_states=True, **kwargs)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1778, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1789, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/utils/generic.py", line 918, in wrapper
+    output = func(self, *args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/transformers/models/pixtral/modeling_pixtral.py", line 479, in forward
+    patch_embeds = self.patch_conv(pixel_values)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1778, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1789, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/nn/modules/conv.py", line 565, in forward
+    return self._conv_forward(input, self.weight, self.bias)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gl288185/llms-geometric-reasoning/venv/lib/python3.12/site-packages/torch/nn/modules/conv.py", line 560, in _conv_forward
+    return F.conv2d(
+           ^^^^^^^^^
+RuntimeError: Input type (torch.cuda.FloatTensor) and weight type (CUDABFloat16Type) should be the same
 

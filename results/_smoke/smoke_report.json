@@ -1,5 +1,5 @@
 {
-  "timestamp_utc": "2026-06-19T09:53:02.617723+00:00",
+  "timestamp_utc": "2026-06-22T08:54:47.808754+00:00",
   "environment": {
     "torch": "2.12.0+cu126",
     "n_gpus": 2,
@@ -14,7 +14,8 @@
   "image_width": 768,
   "n_models": 8,
   "counts": {
-    "error": 8
+    "ok": 4,
+    "error": 4
   },
   "models": [
     {
@@ -22,96 +23,136 @@
       "placement": "device cuda",
       "dtype": "bfloat16",
       "log_path": "results/_smoke/Qwen--Qwen2.5-VL-3B-Instruct/run.log",
-      "elapsed_s": 48.8,
-      "returncode": 1,
-      "status": "error",
-      "error_category": "unrecognized_arch",
-      "error_type": "FileNotFoundError",
-      "error_message": "SVG not found: /home/gl288185/llms-geometric-reasoning/experiments/Hamami and Amalric 2024 - Open Mind/Experiment 4 (which also contains the imagination task B23 as its second part)/img_locked/PPCC_1.svg"
+      "elapsed_s": 118.7,
+      "returncode": 0,
+      "n_score_rows": 15,
+      "n_gen_rows": 2,
+      "all_logprobs_nonpositive": true,
+      "image_conditions": [
+        "locked",
+        "none",
+        "nonlocked"
+      ],
+      "finish_reasons": {
+        "eos_token": 2
+      },
+      "n_parsed_generations": 2,
+      "warnings": [],
+      "status": "ok"
     },
     {
       "model_id": "Qwen/Qwen2.5-VL-7B-Instruct",
       "placement": "device cuda",
       "dtype": "bfloat16",
       "log_path": "results/_smoke/Qwen--Qwen2.5-VL-7B-Instruct/run.log",
-      "elapsed_s": 147.3,
-      "returncode": 1,
-      "status": "error",
-      "error_category": "unrecognized_arch",
-      "error_type": "FileNotFoundError",
-      "error_message": "SVG not found: /home/gl288185/llms-geometric-reasoning/experiments/Hamami and Amalric 2024 - Open Mind/Experiment 4 (which also contains the imagination task B23 as its second part)/img_locked/PPCC_1.svg"
+      "elapsed_s": 156.2,
+      "returncode": 0,
+      "n_score_rows": 15,
+      "n_gen_rows": 2,
+      "all_logprobs_nonpositive": true,
+      "image_conditions": [
+        "locked",
+        "none",
+        "nonlocked"
+      ],
+      "finish_reasons": {
+        "eos_token": 2
+      },
+      "n_parsed_generations": 2,
+      "warnings": [],
+      "status": "ok"
     },
     {
       "model_id": "Qwen/Qwen2.5-VL-32B-Instruct",
       "placement": "device-map auto",
       "dtype": "bfloat16",
       "log_path": "results/_smoke/Qwen--Qwen2.5-VL-32B-Instruct/run.log",
-      "elapsed_s": 585.1,
-      "returncode": 1,
-      "status": "error",
-      "error_category": "unrecognized_arch",
-      "error_type": "FileNotFoundError",
-      "error_message": "SVG not found: /home/gl288185/llms-geometric-reasoning/experiments/Hamami and Amalric 2024 - Open Mind/Experiment 4 (which also contains the imagination task B23 as its second part)/img_locked/PPCC_1.svg"
+      "elapsed_s": 578.7,
+      "returncode": 0,
+      "n_score_rows": 15,
+      "n_gen_rows": 2,
+      "all_logprobs_nonpositive": true,
+      "image_conditions": [
+        "locked",
+        "none",
+        "nonlocked"
+      ],
+      "finish_reasons": {
+        "max_new_tokens": 2
+      },
+      "n_parsed_generations": 0,
+      "warnings": [],
+      "status": "ok"
     },
     {
       "model_id": "google/gemma-3-4b-it",
       "placement": "device cuda",
       "dtype": "bfloat16",
       "log_path": "results/_smoke/google--gemma-3-4b-it/run.log",
-      "elapsed_s": 16.7,
+      "elapsed_s": 95.3,
       "returncode": 1,
       "status": "error",
-      "error_category": "unrecognized_arch",
-      "error_type": "ValueError",
-      "error_message": "Unrecognized configuration class <class 'transformers.models.gemma3.configuration_gemma3.Gemma3Config'> for this kind of AutoModel: AutoModelForVision2Seq."
+      "error_category": "other",
+      "error_type": "torch.AcceleratorError",
+      "error_message": "CUDA error: device-side assert triggered"
     },
     {
       "model_id": "google/gemma-3-12b-it",
       "placement": "device cuda",
       "dtype": "bfloat16",
       "log_path": "results/_smoke/google--gemma-3-12b-it/run.log",
-      "elapsed_s": 12.0,
+      "elapsed_s": 224.2,
       "returncode": 1,
       "status": "error",
-      "error_category": "unrecognized_arch",
-      "error_type": "ValueError",
-      "error_message": "Unrecognized configuration class <class 'transformers.models.gemma3.configuration_gemma3.Gemma3Config'> for this kind of AutoModel: AutoModelForVision2Seq."
+      "error_category": "other",
+      "error_type": "torch.AcceleratorError",
+      "error_message": "CUDA error: device-side assert triggered"
     },
     {
       "model_id": "google/gemma-3-27b-it",
       "placement": "device-map auto",
       "dtype": "bfloat16",
       "log_path": "results/_smoke/google--gemma-3-27b-it/run.log",
-      "elapsed_s": 11.4,
+      "elapsed_s": 491.9,
       "returncode": 1,
       "status": "error",
-      "error_category": "unrecognized_arch",
-      "error_type": "ValueError",
-      "error_message": "Unrecognized configuration class <class 'transformers.models.gemma3.configuration_gemma3.Gemma3Config'> for this kind of AutoModel: AutoModelForVision2Seq."
+      "error_category": "other",
+      "error_type": "torch.AcceleratorError",
+      "error_message": "CUDA error: device-side assert triggered"
     },
     {
       "model_id": "mistral-community/pixtral-12b",
       "placement": "device cuda",
       "dtype": "bfloat16",
       "log_path": "results/_smoke/mistral-community--pixtral-12b/run.log",
-      "elapsed_s": 223.1,
+      "elapsed_s": 224.1,
       "returncode": 1,
       "status": "error",
-      "error_category": "unrecognized_arch",
-      "error_type": "ValueError",
-      "error_message": "Asking to pad but the tokenizer does not have a padding token. Please select a token to use as `pad_token` `(tokenizer.pad_token = tokenizer.eos_token e.g.)` or add a new pad token via `tokenizer.add_special_tokens({'pad_token': '[PAD]'})`."
+      "error_category": "other",
+      "error_type": "RuntimeError",
+      "error_message": "Input type (torch.cuda.FloatTensor) and weight type (CUDABFloat16Type) should be the same"
     },
     {
       "model_id": "llava-hf/llava-onevision-qwen2-7b-ov-hf",
       "placement": "device cuda",
       "dtype": "bfloat16",
       "log_path": "results/_smoke/llava-hf--llava-onevision-qwen2-7b-ov-hf/run.log",
-      "elapsed_s": 167.7,
-      "returncode": 1,
-      "status": "error",
-      "error_category": "unrecognized_arch",
-      "error_type": "FileNotFoundError",
-      "error_message": "SVG not found: /home/gl288185/llms-geometric-reasoning/experiments/Hamami and Amalric 2024 - Open Mind/Experiment 4 (which also contains the imagination task B23 as its second part)/img_locked/PPCC_1.svg"
+      "elapsed_s": 164.8,
+      "returncode": 0,
+      "n_score_rows": 15,
+      "n_gen_rows": 2,
+      "all_logprobs_nonpositive": true,
+      "image_conditions": [
+        "locked",
+        "none",
+        "nonlocked"
+      ],
+      "finish_reasons": {
+        "eos_token": 2
+      },
+      "n_parsed_generations": 2,
+      "warnings": [],
+      "status": "ok"
     }
   ]
 }
