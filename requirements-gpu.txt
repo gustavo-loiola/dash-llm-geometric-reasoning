@@ -24,12 +24,17 @@
 #   now active for the Qwen2.5-72B / Llama-3.1-70B probe + its 32B/8B
 #   precision controls (written to results/raw-4bit/, never pooled). It
 #   is GPU-only and the adapter raises a clear error if missing. Install
-#   on the GPU host (`pip install bitsandbytes`) BEFORE the 4-bit sbatch,
-#   then reconcile this pin with the actual resolved version via
-#   `pip freeze > requirements-gpu.txt` (§5.4). The 0.45.0 floor below is
-#   the intended minimum for torch 2.12.0+cu126 / CUDA 12.6; confirm on
-#   the cluster. The dense bf16 panel under results/raw/ does NOT depend
-#   on it — that environment is reproducible without bitsandbytes.
+#   on the GPU host (`pip install -U bitsandbytes`) BEFORE the 4-bit
+#   sbatch, then reconcile this pin with the actual resolved version via
+#   `pip freeze > requirements-gpu.txt` (§5.4).
+#   VERSION CONFLICT (2026-06-25): the original 0.45.0 floor FAILS to
+#   import against torch 2.12.0+cu126 — it does `from triton.ops...`,
+#   but Triton 3.x (shipped with torch 2.12) removed `triton.ops`
+#   (ModuleNotFoundError on import). bitsandbytes >=0.46 dropped that
+#   dependency, so the floor is bumped to 0.46.1. Confirm the exact
+#   resolved version on the cluster and freeze it. The dense bf16 panel
+#   under results/raw/ does NOT depend on it — that environment is
+#   reproducible without bitsandbytes.
 #
 # Recreate on the cluster (the sbatch scripts expect the venv at
 # $HOME/llms-geometric-reasoning/venv):
@@ -50,7 +55,7 @@ attrs==26.1.0
 babel==2.18.0
 beautifulsoup4==4.14.3
 bleach==6.3.0
-bitsandbytes==0.45.0  # 4-bit NF4 scale runs only (2026-06-24); see header note
+bitsandbytes==0.46.1  # 4-bit NF4 scale runs only; >=0.46 needed for triton 3.x (torch 2.12) — see header note
 certifi==2026.5.20
 cffi==2.0.0
 cfgv==3.5.0
