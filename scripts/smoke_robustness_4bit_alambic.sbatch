@@ -70,8 +70,8 @@ CONTROL_4BIT_MODELS=(
 HEAVY_4BIT_MODELS=(
   "Qwen/Qwen2.5-72B-Instruct"
   "meta-llama/Llama-3.1-70B-Instruct"
-  "Qwen/Qwen2.5-72B"
-  "meta-llama/Llama-3.1-70B"
+  #"Qwen/Qwen2.5-72B"
+  #"meta-llama/Llama-3.1-70B"
 )
 
 # Flags por payload (espelham as runs reais; só acrescentam --limit 1).
@@ -93,30 +93,52 @@ RUN_LOG="${LOG_DIR}/smoke_rob4bit_${JOBID}.log"
 
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" | tee -a "$RUN_LOG"; }
 
-cd "$PROJECT_DIR" || { echo "ERRO: não achei $PROJECT_DIR"; exit 1; }
+# Primeira linha do RUN_LOG já aqui, ANTES dos guard-checks, para que
+# overnight_logs/smoke_rob4bit_<JOBID>.log exista assim que o job começa e
+# capture qualquer falha de guard (venv/torchvision/bitsandbytes/PNGs). A
+# saída completa (incl. estes guards) também vai para o .out/.err do Slurm,
+# que fica no diretório de submissão, não em overnight_logs.
+log "════ SMOKE start: job $JOBID em $(hostname) — checando guards… ════"
+log "RUN_LOG: $RUN_LOG   |   .out/.err do Slurm ficam no diretório de submissão"
+
+cd "$PROJECT_DIR" || { log "ERRO: não achei $PROJECT_DIR"; exit 1; }
 
 if [ -f "$PROJECT_DIR/venv/bin/activate" ]; then
   # shellcheck disable=SC1091
   source "$PROJECT_DIR/venv/bin/activate"
 else
-  echo "ERRO: venv não encontrado em $PROJECT_DIR/venv"; exit 1
+  log "ERRO: venv não encontrado em $PROJECT_DIR/venv"; exit 1
 fi
+log "venv ativo  |  python = $(command -v python)  |  $(python --version 2>&1)"
 
-# Guarda-cabeças: falhar cedo é o ponto de um smoke.
-if ! python -c "import torchvision" 2>/dev/null; then
-  echo "ERRO: torchvision ausente. Rode: pip install torchvision"; exit 1
-fi
-if ! python -c "import bitsandbytes" 2>/dev/null; then
-  echo "ERRO: bitsandbytes ausente (GPU-only). Rode: pip install bitsandbytes"; exit 1
-fi
+# Guarda-cabeças. NÃO esconde o stderr: um pacote instalado mas que falha no
+# import (ex.: bitsandbytes incompatível com a torch/CUDA do venv) é uma causa
+# diferente de "não instalado", e antes ambas viravam um genérico "ausente".
+# Aqui mostramos o erro real de import + o python em uso.
+check_import() {  # $1=módulo  $2=dica-de-instalação
+  local mod="$1" hint="$2" err
+  log "guard: import $mod…"
+  if ! err=$(python -c "import $mod" 2>&1); then
+    log "ERRO: '$mod' NÃO importável no venv do sbatch ($PROJECT_DIR/venv):"
+    log "      python   = $(command -v python)"
+    log "      pip-mostra: $(python -m pip show "$mod" 2>/dev/null | sed -n 's/^Location: /loc=/p; s/^Version: /v=/p' | paste -sd' ' -)"
+    log "      $hint"
+    log "      ── traceback do import ──"
+    printf '%s\n' "$err" | sed 's/^/      | /' | tee -a "$RUN_LOG"
+    exit 1
+  fi
+}
+check_import torchvision "pip install torchvision  (casar com torch 2.12.0+cu126 do venv)"
+check_import bitsandbytes "pip install -U bitsandbytes  (GPU-only; precisa casar com a torch/CUDA do venv — confira numa GPU, não no login node)"
 for W in 512 1024; do
   if ! ls data/processed/exp4_diagrams_png/*_w"${W}".png >/dev/null 2>&1; then
-    echo "ERRO: faltam PNGs _w${W}.png. Rode local:"
-    echo "      python -m src.11b_prerender_exp4_pngs --image-width ${W}"
-    echo "      git add -f data/processed/exp4_diagrams_png/*_w${W}.png"
+    log "ERRO: faltam PNGs _w${W}.png. Rode local:"
+    log "      python -m src.11b_prerender_exp4_pngs --image-width ${W}"
+    log "      git add -f data/processed/exp4_diagrams_png/*_w${W}.png"
     exit 1
   fi
 done
+log "guards OK."
 
 # Monta a lista 4-bit conforme o toggle.
 FOURBIT_MODELS=("${CONTROL_4BIT_MODELS[@]}")
