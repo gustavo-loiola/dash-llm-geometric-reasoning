@@ -52,10 +52,11 @@ import numpy as np
 import pandas as pd
 from statsmodels.stats.proportion import proportion_confint
 
-from src.config import DATA_PROCESSED, FIGURES, RESULTS, ROOT
+from src.config import FIGURES, RESULTS, ROOT
 from src.plotting import REGIME_LABELS, set_default_style
+from src.utils import responses_table_path
 
-DEFAULT_INPUT = DATA_PROCESSED / "phase1_responses.csv"
+DEFAULT_INPUT = responses_table_path()  # human-labeled overlay if present
 DEFAULT_TABLE = RESULTS / "tables" / "table03_phase1_regime_agreement.csv"
 DEFAULT_FIG = FIGURES / "fig05_phase1_regime_agreement"
 

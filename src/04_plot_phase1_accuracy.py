@@ -47,8 +47,9 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import seaborn as sns
 
-from src.config import DATA_PROCESSED, FIGURES, RANDOM_SEED, ROOT
+from src.config import FIGURES, RANDOM_SEED, ROOT
 from src.plotting import REGIME_LABELS, set_default_style
+from src.utils import responses_table_path
 
 REGIME_ORDER = ["verbalized_fc", "raw_logprob", "dc_pmi"]
 VALIDITY_ORDER = ["invalid", "valid"]
@@ -58,7 +59,7 @@ FAMILY_LABELS = {
     "point_conclusion": "Point conclusion",
 }
 
-DEFAULT_INPUT = DATA_PROCESSED / "phase1_responses.csv"
+DEFAULT_INPUT = responses_table_path()  # human-labeled overlay if present
 DEFAULT_FIG1 = FIGURES / "fig01_phase1_overall_accuracy"
 DEFAULT_FIG2 = FIGURES / "fig02_phase1_accuracy_by_family"
 DEFAULT_FIG1_COT = FIGURES / "fig01_cot_phase1_overall_accuracy"

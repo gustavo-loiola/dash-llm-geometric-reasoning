@@ -1,0 +1,191 @@
+"""
+src/model_metadata.py
+
+Curated, hand-maintained metadata for the evaluated models: family, nominal
+parameter count, base-vs-instruct status, access (local vs hosted), modality,
+and best-effort public release month.
+
+Why curated (not parsed from the id). The reasoning-structure analysis
+(``src/18_fit_reasoning_models.py``) enters model **size** and **family** as
+*formal fixed-effect predictors*, so the values must be honest rather than
+regex-guessed: hosted models carry no size in their id, the exact-vs-nominal
+parameter count matters for ``log`` scaling only weakly but the base-vs-instruct
+flag and the family label cannot be inferred reliably from a regex alone. The
+heuristic ``model_size_b()`` in ``src/14e_phase2b_visual_cross_model_bias.py``
+stays the *presentation-only* size parser; this table is the source of truth for
+statistics. A unit test (``tests/test_model_metadata.py``) cross-checks the two
+wherever the heuristic resolves, and asserts every discovered model id has a row
+here — so a newly added run (e.g. the pending GPT / Claude / extra-Google models)
+fails the test loudly until its row is added.
+
+Nominal parameter count. ``n_params_b`` is the **nominal/marketing** size — the
+conventional family-ladder axis (``Qwen2.5-7B`` → 7.0, not the 7.61 B from the
+weight count). Undisclosed for hosted models (``gemini-2.5-flash``) → ``NaN``;
+those rows drop from the ``log_n_params`` predictor (reported by the consumer).
+
+Release month. ``release`` is a best-effort public-release ``YYYY-MM`` string,
+**descriptive only** (no statistic depends on it). Sources: each vendor's model
+card / technical report on the Hugging Face Hub (accessed 2026-06). It is
+recorded for ordering/plot context and may be approximate.
+
+See ``docs/methodology_decisions.md`` (2026-06-24 reasoning-text entry,
+decision 3) and ``docs/data_sources.md``.
+"""
+
+from __future__ import annotations
+
+import math
+
+import pandas as pd
+
+# One row per evaluated model id. ``n_params_b`` is nominal billions (NaN when
+# the vendor does not disclose it). ``is_instruct`` is True for any post-trained
+# / chat / instruction-tuned checkpoint, False for a pretrained base checkpoint.
+# Sources: vendor model cards / technical reports on the HF Hub (accessed 2026-06).
+_METADATA_ROWS: list[dict] = [
+    # --- DeepSeek LLM (2023-11) ---
+    {"model_id": "deepseek-ai/deepseek-llm-7b-base", "family": "deepseek", "generation": "deepseek-llm", "n_params_b": 7.0, "is_instruct": False, "access": "local", "modality": "text", "release": "2023-11"},
+    {"model_id": "deepseek-ai/deepseek-llm-7b-chat", "family": "deepseek", "generation": "deepseek-llm", "n_params_b": 7.0, "is_instruct": True, "access": "local", "modality": "text", "release": "2023-11"},
+    # --- Qwen2.5 (2024-09); base + instruct at each rung ---
+    {"model_id": "Qwen/Qwen2.5-1.5B", "family": "qwen", "generation": "qwen2.5", "n_params_b": 1.5, "is_instruct": False, "access": "local", "modality": "text", "release": "2024-09"},
+    {"model_id": "Qwen/Qwen2.5-1.5B-Instruct", "family": "qwen", "generation": "qwen2.5", "n_params_b": 1.5, "is_instruct": True, "access": "local", "modality": "text", "release": "2024-09"},
+    {"model_id": "Qwen/Qwen2.5-3B", "family": "qwen", "generation": "qwen2.5", "n_params_b": 3.0, "is_instruct": False, "access": "local", "modality": "text", "release": "2024-09"},
+    {"model_id": "Qwen/Qwen2.5-3B-Instruct", "family": "qwen", "generation": "qwen2.5", "n_params_b": 3.0, "is_instruct": True, "access": "local", "modality": "text", "release": "2024-09"},
+    {"model_id": "Qwen/Qwen2.5-7B", "family": "qwen", "generation": "qwen2.5", "n_params_b": 7.0, "is_instruct": False, "access": "local", "modality": "text", "release": "2024-09"},
+    {"model_id": "Qwen/Qwen2.5-7B-Instruct", "family": "qwen", "generation": "qwen2.5", "n_params_b": 7.0, "is_instruct": True, "access": "local", "modality": "text", "release": "2024-09"},
+    {"model_id": "Qwen/Qwen2.5-14B", "family": "qwen", "generation": "qwen2.5", "n_params_b": 14.0, "is_instruct": False, "access": "local", "modality": "text", "release": "2024-09"},
+    {"model_id": "Qwen/Qwen2.5-14B-Instruct", "family": "qwen", "generation": "qwen2.5", "n_params_b": 14.0, "is_instruct": True, "access": "local", "modality": "text", "release": "2024-09"},
+    {"model_id": "Qwen/Qwen2.5-32B", "family": "qwen", "generation": "qwen2.5", "n_params_b": 32.0, "is_instruct": False, "access": "local", "modality": "text", "release": "2024-09"},
+    {"model_id": "Qwen/Qwen2.5-32B-Instruct", "family": "qwen", "generation": "qwen2.5", "n_params_b": 32.0, "is_instruct": True, "access": "local", "modality": "text", "release": "2024-09"},
+    # --- Qwen3 (2025-04); the unsuffixed checkpoints are the post-trained models,
+    #     "-Base" is the pretrained one ---
+    {"model_id": "Qwen/Qwen3-0.6B", "family": "qwen", "generation": "qwen3", "n_params_b": 0.6, "is_instruct": True, "access": "local", "modality": "text", "release": "2025-04"},
+    {"model_id": "Qwen/Qwen3-4B", "family": "qwen", "generation": "qwen3", "n_params_b": 4.0, "is_instruct": True, "access": "local", "modality": "text", "release": "2025-04"},
+    {"model_id": "Qwen/Qwen3-4B-Base", "family": "qwen", "generation": "qwen3", "n_params_b": 4.0, "is_instruct": False, "access": "local", "modality": "text", "release": "2025-04"},
+    {"model_id": "Qwen/Qwen3-8B", "family": "qwen", "generation": "qwen3", "n_params_b": 8.0, "is_instruct": True, "access": "local", "modality": "text", "release": "2025-04"},
+    {"model_id": "Qwen/Qwen3-8B-Base", "family": "qwen", "generation": "qwen3", "n_params_b": 8.0, "is_instruct": False, "access": "local", "modality": "text", "release": "2025-04"},
+    {"model_id": "Qwen/Qwen3-14B", "family": "qwen", "generation": "qwen3", "n_params_b": 14.0, "is_instruct": True, "access": "local", "modality": "text", "release": "2025-04"},
+    {"model_id": "Qwen/Qwen3-32B", "family": "qwen", "generation": "qwen3", "n_params_b": 32.0, "is_instruct": True, "access": "local", "modality": "text", "release": "2025-04"},
+    # --- Google Gemma 2 (2024-06); nominal 2/9/27 B ---
+    {"model_id": "google/gemma-2-2b-it", "family": "gemma", "generation": "gemma2", "n_params_b": 2.0, "is_instruct": True, "access": "local", "modality": "text", "release": "2024-06"},
+    {"model_id": "google/gemma-2-9b", "family": "gemma", "generation": "gemma2", "n_params_b": 9.0, "is_instruct": False, "access": "local", "modality": "text", "release": "2024-06"},
+    {"model_id": "google/gemma-2-9b-it", "family": "gemma", "generation": "gemma2", "n_params_b": 9.0, "is_instruct": True, "access": "local", "modality": "text", "release": "2024-06"},
+    {"model_id": "google/gemma-2-27b", "family": "gemma", "generation": "gemma2", "n_params_b": 27.0, "is_instruct": False, "access": "local", "modality": "text", "release": "2024-06"},
+    {"model_id": "google/gemma-2-27b-it", "family": "gemma", "generation": "gemma2", "n_params_b": 27.0, "is_instruct": True, "access": "local", "modality": "text", "release": "2024-06"},
+    # --- Meta Llama 3.1 (2024-07) / 3.2 (2024-09) ---
+    {"model_id": "meta-llama/Llama-3.1-8B", "family": "llama", "generation": "llama3.1", "n_params_b": 8.0, "is_instruct": False, "access": "local", "modality": "text", "release": "2024-07"},
+    {"model_id": "meta-llama/Llama-3.1-8B-Instruct", "family": "llama", "generation": "llama3.1", "n_params_b": 8.0, "is_instruct": True, "access": "local", "modality": "text", "release": "2024-07"},
+    {"model_id": "meta-llama/Llama-3.2-1B", "family": "llama", "generation": "llama3.2", "n_params_b": 1.0, "is_instruct": False, "access": "local", "modality": "text", "release": "2024-09"},
+    {"model_id": "meta-llama/Llama-3.2-1B-Instruct", "family": "llama", "generation": "llama3.2", "n_params_b": 1.0, "is_instruct": True, "access": "local", "modality": "text", "release": "2024-09"},
+    {"model_id": "meta-llama/Llama-3.2-3B", "family": "llama", "generation": "llama3.2", "n_params_b": 3.0, "is_instruct": False, "access": "local", "modality": "text", "release": "2024-09"},
+    {"model_id": "meta-llama/Llama-3.2-3B-Instruct", "family": "llama", "generation": "llama3.2", "n_params_b": 3.0, "is_instruct": True, "access": "local", "modality": "text", "release": "2024-09"},
+    # --- Microsoft Phi ---
+    {"model_id": "microsoft/Phi-3.5-mini-instruct", "family": "phi", "generation": "phi3.5", "n_params_b": 3.8, "is_instruct": True, "access": "local", "modality": "text", "release": "2024-08"},
+    # phi-4 ships as a single SFT+DPO checkpoint (no separate base release);
+    # classed instruct per the phi-4 technical report (post-trained, chat-formatted).
+    {"model_id": "microsoft/phi-4", "family": "phi", "generation": "phi4", "n_params_b": 14.0, "is_instruct": True, "access": "local", "modality": "text", "release": "2024-12"},
+    # --- Mistral ---
+    {"model_id": "mistralai/Mistral-7B-v0.3", "family": "mistral", "generation": "mistral-7b", "n_params_b": 7.0, "is_instruct": False, "access": "local", "modality": "text", "release": "2024-05"},
+    {"model_id": "mistralai/Mistral-7B-Instruct-v0.3", "family": "mistral", "generation": "mistral-7b", "n_params_b": 7.0, "is_instruct": True, "access": "local", "modality": "text", "release": "2024-05"},
+    {"model_id": "mistralai/Mistral-Small-24B-Base-2501", "family": "mistral", "generation": "mistral-small-3", "n_params_b": 24.0, "is_instruct": False, "access": "local", "modality": "text", "release": "2025-01"},
+    {"model_id": "mistralai/Mistral-Small-24B-Instruct-2501", "family": "mistral", "generation": "mistral-small-3", "n_params_b": 24.0, "is_instruct": True, "access": "local", "modality": "text", "release": "2025-01"},
+    # --- Hosted (size undisclosed → NaN; spontaneous-CoT, regime-1 only) ---
+    {"model_id": "gemini-2.5-flash", "family": "gemini", "generation": "gemini2.5", "n_params_b": float("nan"), "is_instruct": True, "access": "hosted", "modality": "text", "release": "2025-06"},
+]
+
+_COLUMNS: list[str] = [
+    "model_id",
+    "family",
+    "generation",
+    "n_params_b",
+    "log_n_params",
+    "is_instruct",
+    "access",
+    "modality",
+    "release",
+]
+
+
+def load_model_metadata() -> pd.DataFrame:
+    """
+    Return the curated model-metadata table.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per ``model_id``, columns ``family``, ``generation``,
+        ``n_params_b`` (nominal billions; ``NaN`` for hosted), ``log_n_params``
+        (natural log of ``n_params_b``; ``NaN`` when size is undisclosed),
+        ``is_instruct`` (bool), ``access``, ``modality``, ``release``. Sorted by
+        ``family`` then ``n_params_b`` then ``model_id`` for stable display.
+
+    Raises
+    ------
+    ValueError
+        If the static table carries a duplicate ``model_id`` (a maintenance bug).
+    """
+    df = pd.DataFrame(_METADATA_ROWS)
+    dupes = df["model_id"][df["model_id"].duplicated()].tolist()
+    if dupes:
+        raise ValueError(f"Duplicate model_id(s) in model metadata: {sorted(set(dupes))}")
+    df["log_n_params"] = df["n_params_b"].apply(
+        lambda v: math.log(v) if pd.notna(v) and v > 0 else float("nan")
+    )
+    df = df[_COLUMNS].sort_values(
+        ["family", "n_params_b", "model_id"], na_position="last"
+    )
+    return df.reset_index(drop=True)
+
+
+def known_model_ids() -> set[str]:
+    """Return the set of model ids that have a curated metadata row."""
+    return {row["model_id"] for row in _METADATA_ROWS}
+
+
+def attach_model_metadata(
+    df: pd.DataFrame,
+    *,
+    model_col: str = "model_id",
+    warn: bool = True,
+) -> pd.DataFrame:
+    """
+    Left-join the curated metadata onto ``df`` by ``model_col``.
+
+    Rows whose model id is absent from the metadata table keep ``NaN`` in the
+    metadata columns; their ids are returned to the caller's attention via a
+    printed warning (so a missing entry surfaces rather than silently dropping a
+    model from a size/family analysis).
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Any table carrying a model-id column.
+    model_col : str, default ``"model_id"``
+        The column to join on.
+    warn : bool, default True
+        When True, print the unknown model ids (if any) to stdout.
+
+    Returns
+    -------
+    pandas.DataFrame
+        ``df`` with the metadata columns appended.
+
+    Raises
+    ------
+    KeyError
+        If ``model_col`` is not a column of ``df``.
+    """
+    if model_col not in df.columns:
+        raise KeyError(f"{model_col!r} is not a column of the input frame")
+    meta = load_model_metadata()
+    unknown = sorted(set(df[model_col].dropna().unique()) - set(meta["model_id"]))
+    if unknown and warn:
+        print(
+            "WARNING: no model_metadata row for "
+            f"{len(unknown)} model id(s); they will have NaN size/family and "
+            "drop from size/family analyses. Add them to "
+            f"src/model_metadata.py:\n  " + "\n  ".join(unknown)
+        )
+    return df.merge(
+        meta, how="left", left_on=model_col, right_on="model_id", suffixes=("", "_meta")
+    )

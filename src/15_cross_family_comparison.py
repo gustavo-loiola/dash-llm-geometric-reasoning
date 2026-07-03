@@ -17,12 +17,17 @@ rendering layer on top of two existing artifacts:
 **Completeness gate.** A cross-family bar chart is only honest if every
 bar is backed by the same item set. A model that was interrupted after
 8 of 78 items (or crashed on item 1) must not appear next to a 78-item
-model as if comparable. The gate keeps a model only if it produced a
-prediction for at least ``--min-fraction`` of the full stimulus set in
-the ``raw_logprob`` regime (chosen because raw-logprob argmax always
-yields a prediction — unlike ``verbalized_fc``, whose free-text parse
-can fail and thus understates coverage). See
-``docs/methodology_decisions.md`` (2026-06-04 entry) for the rationale.
+model as if comparable. For **logprob-capable** models the gate keeps a
+model only if it produced a prediction for at least ``--min-fraction``
+of the full stimulus set in the ``raw_logprob`` regime (chosen because
+raw-logprob argmax always yields a prediction — unlike ``verbalized_fc``,
+whose free-text parse can fail and thus understates coverage). For
+**generate-only** models (hosted chat backends like Gemini that have no
+logprob regime at all), the gate instead uses ``verbalized_fc`` *attempt*
+coverage — items the model was asked and answered, parsed or not — since
+``raw_logprob`` does not exist for them and would otherwise drop every
+such model silently. See ``docs/methodology_decisions.md`` (2026-06-04
+and 2026-06-09 entries) for the rationale.
 
 If fewer than two models pass the gate the step is a graceful no-op
 (a single-model "comparison" is meaningless), so this script is safe to
@@ -58,10 +63,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from src.config import DATA_PROCESSED, FIGURES, RESULTS, ROOT
+from src.config import FIGURES, RESULTS, ROOT
 from src.plotting import REGIME_COLORS, REGIME_LABELS, set_default_style
+from src.utils import responses_table_path
 
-DEFAULT_RESPONSES = DATA_PROCESSED / "phase1_responses.csv"
+DEFAULT_RESPONSES = responses_table_path()  # human-labeled overlay if present
 DEFAULT_BIAS_TABLE = RESULTS / "tables" / "table02_phase1_locking_bias.csv"
 DEFAULT_OUTPUT_TABLE = RESULTS / "tables" / "table07_cross_family_bias.csv"
 DEFAULT_OUTPUT_FIG = FIGURES / "fig10_cross_family_bias"
@@ -80,10 +86,46 @@ COMPARISON_METRICS = (METRIC_CONTAINMENT, METRIC_LOCKED_CONFIG)
 REGIME_ORDER = ["verbalized_fc", "raw_logprob", "dc_pmi"]
 REFERENCE_REGIME = "raw_logprob"
 
+# Regimes that require teacher-forced logprob scoring. A model is
+# "generate-only" (a hosted chat backend, e.g. Gemini) iff it produced
+# none of these — ``verbalized_fc`` is then its only regime.
+LOGPROB_REGIMES = ("raw_logprob", "dc_pmi")
+GENERATE_ONLY_FALLBACK_REGIME = "verbalized_fc"
+
 METRIC_TITLES = {
     METRIC_CONTAINMENT: "Containment commitment\n(any containment pick — chance 2/5)",
     METRIC_LOCKED_CONFIG: "Locked-config commitment\n(paper-specific topology — chance 1/5)",
 }
+
+
+def _filter_cot(responses: pd.DataFrame, cot_condition: str) -> pd.DataFrame:
+    """Rows for one CoT slice. When the responses frame predates the
+    ``cot_condition`` column, every row is treated as ``no_cot``."""
+    if "cot_condition" in responses.columns:
+        return responses[responses["cot_condition"] == cot_condition]
+    return responses if cot_condition == COT_NO_CoT else responses.iloc[0:0]
+
+
+def _generate_only_models(in_cond: pd.DataFrame) -> set[str]:
+    """
+    Model ids whose ONLY regime is ``verbalized_fc`` — the signature of a
+    generate-only hosted backend (no teacher-forced logprob scoring, so no
+    ``raw_logprob`` / ``dc_pmi`` rows ever exist; see
+    ``docs/methodology_decisions.md`` 2026-06-04 "Hosted Gemini backend").
+
+    A logprob model that merely *lacks* ``raw_logprob`` rows in this slice
+    but still has ``dc_pmi`` is **not** generate-only and is intentionally
+    excluded from the fallback (it is a partial/failed logprob run, gated
+    to zero on the reference regime as before).
+    """
+    if in_cond.empty:
+        return set()
+    regimes_by_model = in_cond.groupby("model_id")["regime"].agg(lambda s: set(s))
+    return {
+        model_id
+        for model_id, regimes in regimes_by_model.items()
+        if regimes <= {GENERATE_ONLY_FALLBACK_REGIME}
+    }
 
 
 def select_complete_models(
@@ -97,11 +139,29 @@ def select_complete_models(
     Identify which models have enough item coverage to enter the
     cross-family comparison.
 
-    Coverage is measured as the number of distinct ``item_id`` values
-    for which the model produced a non-null ``predicted_index`` in
-    ``reference_regime`` under ``cot_condition``. The reference for "all
-    items" is the number of distinct ``item_id`` values present anywhere
-    in ``responses`` (i.e. the union over models = the stimulus set).
+    The reference for "all items" is the number of distinct ``item_id``
+    values present anywhere in ``responses`` (the union over models = the
+    stimulus set). Per-model coverage is measured under ``cot_condition``,
+    but the *basis* depends on the model's scoring capability:
+
+    - **Logprob-capable models** (any ``raw_logprob`` / ``dc_pmi`` rows):
+      coverage = distinct items with a non-null ``predicted_index`` in
+      ``reference_regime`` (``raw_logprob``). Its argmax prediction never
+      fails to resolve, so it reflects how many items the model actually
+      ran rather than parser success. (Unchanged from the original gate.)
+    - **Generate-only models** (``verbalized_fc`` is the only regime —
+      hosted chat backends such as Gemini, which raise
+      ``LogprobUnavailableError`` and therefore have no logprob regime by
+      construction): coverage = distinct items with a ``verbalized_fc``
+      **row**, parsed or not. This *attempt* coverage is the regime-1
+      analogue of "ran the battery" — it counts items the model was asked
+      and answered, not items whose free-text answer parsed to a committed
+      letter. Pre-registered 2026-06-09 (see
+      ``docs/methodology_decisions.md``); chosen over parse coverage so a
+      hosted model that answered every item is not excluded merely because
+      it reasons out loud and overruns the letter parse on some items. The
+      per-bar ``n`` + Clopper-Pearson CI in the figure carry the honesty
+      about how many of those answers actually parsed.
 
     Parameters
     ----------
@@ -112,9 +172,7 @@ def select_complete_models(
     cot_condition : str, default ``"no_cot"``
         Which CoT slice to measure coverage on.
     reference_regime : str, default ``"raw_logprob"``
-        Regime used to measure coverage. ``raw_logprob`` is preferred
-        because its argmax prediction never fails to resolve, so it
-        reflects true item coverage rather than parser success.
+        Coverage regime for logprob-capable models (see above).
     min_fraction : float, default ``0.9``
         Minimum fraction of the full item set a model must cover to be
         kept. Must be in ``(0, 1]``.
@@ -126,7 +184,9 @@ def select_complete_models(
     full_n : int
         Number of distinct items in the full stimulus set.
     coverage : dict[str, int]
-        Per-model distinct-item count in ``reference_regime``.
+        Per-model distinct-item count, on whichever basis applied to that
+        model. Models with zero qualifying rows are omitted (they cannot
+        pass the gate and have no coverage to report).
     """
     if not 0.0 < min_fraction <= 1.0:
         raise ValueError(f"min_fraction must be in (0, 1], got {min_fraction}")
@@ -139,17 +199,33 @@ def select_complete_models(
     if full_n == 0:
         return [], 0, {}
 
-    cot = (
-        responses["cot_condition"]
-        if "cot_condition" in responses.columns
-        else COT_NO_CoT
-    )
-    sub = responses[
-        (cot == cot_condition)
-        & (responses["regime"] == reference_regime)
-        & responses["predicted_index"].notna()
+    in_cond = _filter_cot(responses, cot_condition)
+    generate_only = _generate_only_models(in_cond)
+
+    # Logprob-capable models: coverage on the reference regime's resolved
+    # predictions. A model with dc_pmi but no raw_logprob rows here lands
+    # at zero coverage (omitted) — it is a failed logprob run, not a
+    # generate-only backend.
+    logprob_cov_rows = in_cond[
+        (~in_cond["model_id"].isin(generate_only))
+        & (in_cond["regime"] == reference_regime)
+        & in_cond["predicted_index"].notna()
     ]
-    coverage = sub.groupby("model_id")["item_id"].nunique().astype(int).to_dict()
+    coverage = (
+        logprob_cov_rows.groupby("model_id")["item_id"].nunique().astype(int).to_dict()
+    )
+
+    # Generate-only models: attempt coverage on verbalized_fc rows
+    # (predicted_index not required — a row means the item was answered).
+    genonly_cov_rows = in_cond[
+        in_cond["model_id"].isin(generate_only)
+        & (in_cond["regime"] == GENERATE_ONLY_FALLBACK_REGIME)
+    ]
+    for model_id, n in (
+        genonly_cov_rows.groupby("model_id")["item_id"].nunique().astype(int).items()
+    ):
+        coverage[model_id] = int(n)
+
     threshold = min_fraction * full_n
     keep = sorted(model_id for model_id, n in coverage.items() if n >= threshold)
     return keep, full_n, coverage
@@ -372,13 +448,25 @@ def main() -> None:
         min_fraction=args.min_fraction,
     )
 
+    # Recompute the generate-only set for the log only, so each line states
+    # which basis the coverage was measured on (raw_logprob vs verbalized_fc
+    # attempt) — the gate is otherwise silent about why a hosted model is in.
+    generate_only = _generate_only_models(_filter_cot(responses, args.cot_condition))
     print(
-        f"Completeness gate ({args.cot_condition}, regime={REFERENCE_REGIME}, "
+        f"Completeness gate ({args.cot_condition}, "
         f"threshold={args.min_fraction:.0%} of {full_n} items):"
     )
     for model_id in sorted(coverage):
         status = "KEEP" if model_id in keep else "drop"
-        print(f"  [{status}] {model_id}: {coverage[model_id]}/{full_n} items")
+        basis = (
+            f"{GENERATE_ONLY_FALLBACK_REGIME} attempt"
+            if model_id in generate_only
+            else REFERENCE_REGIME
+        )
+        print(
+            f"  [{status}] {model_id}: {coverage[model_id]}/{full_n} items "
+            f"[{basis}]"
+        )
 
     if len(keep) < 2:
         print(

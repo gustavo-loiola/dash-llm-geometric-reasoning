@@ -12,9 +12,11 @@ Usage
     # Local HF model (all three regimes):
     python -m src.02_run_phase1 --model Qwen/Qwen2.5-1.5B-Instruct
 
-    # Hosted Gemini model (regime 1 only — see --backend help and
-    # docs/methodology_decisions.md). Needs GEMINI_API_KEY in env/.env:
+    # Hosted models (regime 1 only — see --backend help and
+    # docs/methodology_decisions.md). Need the provider key in env/.env:
     python -m src.02_run_phase1 --backend gemini --model gemini-2.5-flash
+    python -m src.02_run_phase1 --backend openai --model gpt-5.4
+    python -m src.02_run_phase1 --backend claude --model claude-opus-4-8
 
 Inputs
 ------
@@ -40,6 +42,10 @@ from src.config import DATA_PROCESSED, RESULTS, ROOT
 from src.llm.adapter import ModelAdapter
 from src.runners.phase1 import COT_MAX_NEW_TOKENS_DEFAULT, model_slug, run_phase1
 
+# Hosted (API) backends: regime 1 only, with a per-run budget guard and
+# client-side rate limiting. The local 'hf' backend runs all three regimes.
+HOSTED_BACKENDS = ("gemini", "openai", "claude")
+
 
 def _display(path: Path) -> str:
     """Path relative to project ROOT when possible, absolute otherwise."""
@@ -49,13 +55,27 @@ def _display(path: Path) -> str:
         return str(path)
 
 
+def _warn_local_flags_ignored(args: argparse.Namespace) -> None:
+    """Warn that local-placement flags do not apply to a hosted backend."""
+    for flag, is_set in (
+        ("--device-map", args.device_map is not None),
+        ("--load-in-4bit", args.load_in_4bit),
+    ):
+        if is_set:
+            print(
+                f"  [warn] {flag} is ignored for backend={args.backend} "
+                "(hosted API; no local placement).",
+                flush=True,
+            )
+
+
 def build_adapter(args: argparse.Namespace) -> ModelAdapter:
     """
     Construct the model adapter for the selected ``--backend``.
 
-    Backend imports are deferred so a Gemini run does not import
-    torch/transformers, and a local HF run does not require the
-    google-genai SDK.
+    Backend imports are deferred so a hosted run does not import
+    torch/transformers, and a local HF run does not require any hosted-API
+    SDK (google-genai / openai / anthropic).
     """
     if args.backend == "hf":
         from src.llm.adapters.hf_transformers import HFTransformersAdapter
@@ -80,16 +100,7 @@ def build_adapter(args: argparse.Namespace) -> ModelAdapter:
     if args.backend == "gemini":
         from src.llm.adapters.gemini import GeminiAdapter
 
-        for flag, is_set in (
-            ("--device-map", args.device_map is not None),
-            ("--load-in-4bit", args.load_in_4bit),
-        ):
-            if is_set:
-                print(
-                    f"  [warn] {flag} is ignored for backend=gemini "
-                    "(hosted API; no local placement).",
-                    flush=True,
-                )
+        _warn_local_flags_ignored(args)
         # Negative budget is the CLI spelling for "model default" (None) —
         # needed for Gemini 2.5 Pro, which cannot fully disable thinking.
         thinking_budget = None if args.thinking_budget < 0 else args.thinking_budget
@@ -98,38 +109,99 @@ def build_adapter(args: argparse.Namespace) -> ModelAdapter:
         # next day's run resume. Run AT MOST ONCE PER DAY (the counter is
         # per-process, not per-calendar-day).
         max_calls = args.max_api_calls if args.max_api_calls is not None else 20
+        min_interval = args.api_min_interval if args.api_min_interval is not None else 13.0
         print(
             f"  backend=gemini  temperature=0.0  thinking_budget={thinking_budget}"
-            f"  max_api_calls={max_calls}"
-            f"  min_interval={args.gemini_min_interval}s"
+            f"  max_api_calls={max_calls}  min_interval={min_interval}s"
         )
         return GeminiAdapter(
             model_id=args.model,
             thinking_budget=thinking_budget,
             max_calls=max_calls,
-            min_seconds_between_calls=args.gemini_min_interval,
+            min_seconds_between_calls=min_interval,
+        )
+
+    if args.backend == "openai":
+        from src.llm.adapters.openai_chat import OpenAIAdapter
+
+        _warn_local_flags_ignored(args)
+        # Paid tier: a generous safety cap, not a free-tier daily quota.
+        max_calls = args.max_api_calls if args.max_api_calls is not None else 200
+        min_interval = args.api_min_interval if args.api_min_interval is not None else 0.0
+        print(
+            f"  backend=openai  reasoning_effort={args.reasoning_effort}"
+            f"  max_api_calls={max_calls}  min_interval={min_interval}s"
+        )
+        return OpenAIAdapter(
+            model_id=args.model,
+            reasoning_effort=args.reasoning_effort,
+            max_calls=max_calls,
+            min_seconds_between_calls=min_interval,
+        )
+
+    if args.backend == "claude":
+        from src.llm.adapters.claude import ClaudeAdapter
+
+        _warn_local_flags_ignored(args)
+        max_calls = args.max_api_calls if args.max_api_calls is not None else 200
+        min_interval = args.api_min_interval if args.api_min_interval is not None else 0.0
+        print(
+            f"  backend=claude  thinking={args.thinking}"
+            f"  max_api_calls={max_calls}  min_interval={min_interval}s"
+        )
+        return ClaudeAdapter(
+            model_id=args.model,
+            thinking=args.thinking,
+            max_calls=max_calls,
+            min_seconds_between_calls=min_interval,
         )
 
     raise ValueError(f"Unknown backend {args.backend!r}")
 
 
-def _is_gemini_drip_stop(exc: BaseException) -> bool:
+def _is_drip_stop(exc: BaseException, backend: str) -> bool:
     """
-    True for the two conditions under which a free-tier Gemini drip should
-    stop *cleanly* rather than crash: our per-run budget cap
-    (``GeminiBudgetError``), or a 429 rate/quota limit returned by the API
-    after retries are exhausted. Any other error is a real failure and
-    must propagate.
+    True for the conditions under which a hosted-API run should stop *cleanly*
+    rather than crash: our per-run budget cap (``HostedBudgetError`` for
+    openai/claude, ``GeminiBudgetError`` for gemini), or a 429 rate/quota limit
+    from the provider after the SDK's retries are exhausted. Any other error is
+    a real failure and must propagate. Imports are deferred so only the active
+    backend's SDK is required.
     """
-    from src.llm.adapters.gemini import GeminiBudgetError
+    from src.llm.adapters._hosted import HostedBudgetError
 
-    if isinstance(exc, GeminiBudgetError):
+    if isinstance(exc, HostedBudgetError):
         return True
-    try:
-        from google.genai import errors as genai_errors
-    except ImportError:
-        return False
-    return isinstance(exc, genai_errors.APIError) and getattr(exc, "code", None) == 429
+
+    if backend == "gemini":
+        from src.llm.adapters.gemini import GeminiBudgetError
+
+        if isinstance(exc, GeminiBudgetError):
+            return True
+        try:
+            from google.genai import errors as genai_errors
+        except ImportError:
+            return False
+        return (
+            isinstance(exc, genai_errors.APIError)
+            and getattr(exc, "code", None) == 429
+        )
+
+    if backend == "openai":
+        try:
+            import openai
+        except ImportError:
+            return False
+        return isinstance(exc, openai.RateLimitError)
+
+    if backend == "claude":
+        try:
+            import anthropic
+        except ImportError:
+            return False
+        return isinstance(exc, anthropic.RateLimitError)
+
+    return False
 
 
 def main() -> None:
@@ -139,22 +211,25 @@ def main() -> None:
         required=True,
         help=(
             "Model id. For --backend hf: an HF Hub id "
-            "(e.g. 'Qwen/Qwen2.5-1.5B-Instruct'). For --backend gemini: a "
-            "Gemini model name (e.g. 'gemini-2.5-flash')."
+            "(e.g. 'Qwen/Qwen2.5-1.5B-Instruct'). For a hosted backend: the "
+            "provider's model name, e.g. 'gemini-2.5-flash' (gemini), "
+            "'gpt-5.4' (openai), or 'claude-opus-4-8' (claude)."
         ),
     )
     parser.add_argument(
         "--backend",
         type=str,
         default="hf",
-        choices=["hf", "gemini"],
+        choices=["hf", "gemini", "openai", "claude"],
         help=(
             "Model backend (default 'hf'). 'hf' runs a local Hugging Face "
-            "causal LM (all three regimes). 'gemini' calls the Google "
-            "Gemini API via google-genai and runs REGIME 1 ONLY "
-            "(verbalized forced choice); it cannot score arbitrary "
-            "completions, so regimes 2/3 (DC-PMI) are skipped. The "
-            "device/dtype/4-bit flags apply to 'hf' only."
+            "causal LM (all three regimes). 'gemini', 'openai', and 'claude' "
+            "call the respective hosted API and run REGIME 1 ONLY (verbalized "
+            "forced choice): hosted chat APIs cannot score arbitrary "
+            "completions, so regimes 2/3 (raw logprob, DC-PMI) are skipped. "
+            "The device/dtype/4-bit flags apply to 'hf' only; see the "
+            "per-backend flags (--thinking-budget, --reasoning-effort, "
+            "--thinking) and docs/methodology_decisions.md."
         ),
     )
     parser.add_argument(
@@ -219,12 +294,11 @@ def main() -> None:
         type=int,
         default=None,
         help=(
-            "backend=gemini only. Budget guard: stop cleanly before "
-            "issuing more than this many NEW API generation calls this "
-            "run. Defaults to 20 (the free-tier daily quota) when unset. "
-            "The counter is per-process, so run at most once per day; the "
-            "runner's JSONL cache resumes the next run without repeating "
-            "completed calls."
+            "Hosted backends only. Budget guard: stop cleanly before issuing "
+            "more than this many NEW API generation calls this run (avoids "
+            "surprise spend). Default per backend when unset: 20 for gemini "
+            "(the free-tier daily quota), 200 for openai/claude. The runner's "
+            "JSONL cache resumes a later run without repeating completed calls."
         ),
     )
     parser.add_argument(
@@ -240,13 +314,44 @@ def main() -> None:
         ),
     )
     parser.add_argument(
-        "--gemini-min-interval",
-        type=float,
-        default=13.0,
+        "--reasoning-effort",
+        type=str,
+        default="none",
+        choices=["none", "minimal", "low", "medium", "high", "xhigh", "model-default"],
         help=(
-            "backend=gemini only. Minimum seconds between API calls "
-            "(client-side rate limiting). Default 13.0 keeps under the "
-            "free tier's 5 requests/min. Set 0 to disable on a paid tier."
+            "backend=openai only. Hidden-reasoning effort for the Responses "
+            "API. 'none' (default) DISABLES reasoning on GPT-5.4/5.5 so the "
+            "no-CoT condition is a genuine no-CoT (see "
+            "docs/methodology_decisions.md); 'minimal' is the floor on older "
+            "GPT-5; 'model-default' omits the parameter (for non-reasoning "
+            "models that reject it)."
+        ),
+    )
+    parser.add_argument(
+        "--thinking",
+        type=str,
+        default="disabled",
+        choices=["disabled", "adaptive", "model-default"],
+        help=(
+            "backend=claude only. Hidden-thinking mode. 'disabled' (default) "
+            "turns thinking off on Claude Opus 4.8/4.7 so the no-CoT condition "
+            "is a genuine no-CoT (see docs/methodology_decisions.md). Use "
+            "'adaptive' for Claude Fable 5, which cannot disable thinking; "
+            "'model-default' omits the parameter."
+        ),
+    )
+    parser.add_argument(
+        "--api-min-interval",
+        "--gemini-min-interval",
+        dest="api_min_interval",
+        type=float,
+        default=None,
+        help=(
+            "Hosted backends only. Minimum seconds between API calls "
+            "(client-side rate limiting). Default per backend when unset: "
+            "13.0 for gemini (under the free tier's 5 requests/min), 0.0 for "
+            "openai/claude (paid tiers). Set 0 to disable. "
+            "(--gemini-min-interval is a deprecated alias.)"
         ),
     )
     parser.add_argument(
@@ -256,10 +361,11 @@ def main() -> None:
         help=(
             "Cap for regime-1 generation. Default depends on backend: 256 "
             "for hf (enough for 1.5B-3B instruct models to finish a CoT "
-            "enumeration and commit), 1536 for gemini (Flash writes a much "
-            "longer analysis and needs room to reach its commitment — see "
-            "docs/methodology_decisions.md). Cached rows record this value, "
-            "so different budgets coexist as separate caches."
+            "enumeration and commit), 1536 for hosted backends "
+            "(gemini/openai/claude write a longer analysis and need room to "
+            "reach their commitment — see docs/methodology_decisions.md). "
+            "Cached rows record this value, so different budgets coexist as "
+            "separate caches."
         ),
     )
     parser.add_argument(
@@ -334,20 +440,20 @@ def main() -> None:
     )
     print(f"Writing to {_display(args.output_dir)}")
 
-    # Per-backend default generation budget. Gemini Flash writes a much
-    # longer free-form analysis than the small HF instruct models, so it
-    # needs more room to reach its committed letter (see methodology log).
+    # Per-backend default generation budget. Hosted chat models write a much
+    # longer free-form analysis than the small HF instruct models, so they
+    # need more room to reach their committed letter (see methodology log).
     if args.max_new_tokens is not None:
         max_new_tokens = args.max_new_tokens
     else:
-        max_new_tokens = 1536 if args.backend == "gemini" else 256
+        max_new_tokens = 1536 if args.backend in HOSTED_BACKENDS else 256
     print(f"  max_new_tokens = {max_new_tokens}")
     print()
 
     # On a generate-only hosted API, either our per-run budget cap or the
-    # provider's 429 quota limit stops the run. Catch both so a free-tier
-    # daily drip ends cleanly — partial results are already written
-    # (append-only), and the JSONL cache resumes the next run.
+    # provider's 429 quota limit stops the run. Catch both so a budget/quota
+    # stop ends cleanly — partial results are already written (append-only),
+    # and the JSONL cache resumes the next run.
     try:
         summary = run_phase1(
             adapter,
@@ -359,15 +465,15 @@ def main() -> None:
             cot_max_new_tokens=args.cot_max_new_tokens,
         )
     except Exception as exc:
-        if args.backend == "gemini" and _is_gemini_drip_stop(exc):
+        if args.backend in HOSTED_BACKENDS and _is_drip_stop(exc, args.backend):
             n_calls = getattr(adapter, "n_calls", "?")
             print()
             print(
-                f"Stopped at the API quota after {n_calls} new call(s) this "
-                f"run. Partial results are saved to "
-                f"{_display(args.output_dir)}. Re-run the same command (e.g. "
-                f"tomorrow) to resume — completed items are cache-skipped. "
-                f"Run at most once per day on the free tier."
+                f"Stopped at the API budget/quota after {n_calls} new call(s) "
+                f"this run. Partial results are saved to "
+                f"{_display(args.output_dir)}. Re-run the same command to "
+                f"resume — completed items are cache-skipped. (On the Gemini "
+                f"free tier, run at most once per day.)"
             )
             return
         raise

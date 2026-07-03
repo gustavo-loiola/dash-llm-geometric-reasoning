@@ -43,6 +43,7 @@ from pathlib import Path
 import pandas as pd
 
 from src.config import DATA_PROCESSED, RESULTS, ROOT
+from src.utils import text_fingerprint
 
 DEFAULT_RESULTS_RAW = RESULTS / "raw"
 DEFAULT_STIMULI = DATA_PROCESSED / "stimuli_phase1.csv"
@@ -184,7 +185,15 @@ def compute_responses_for_model(
 
     # --- Regime 1: verbalized FC from the generations file ---
     if not gens.empty:
-        vfc = gens[["item_id", "image_condition", "parsed_index"]].copy()
+        vfc = gens[
+            ["item_id", "image_condition", "parsed_index", "generated_text"]
+        ].copy()
+        # Fingerprint ties a human parse-audit verdict to the EXACT generation
+        # it was made on, so 13c applies a verdict only when it still matches
+        # (mirrors src/03's 2026-06-12 fingerprint amendment; the vision
+        # pairing axis is image_condition rather than cot_condition/variant).
+        vfc["gen_text_sha256"] = vfc["generated_text"].fillna("").map(text_fingerprint)
+        vfc = vfc.drop(columns=["generated_text"])
         # Keep only one row per (item, condition); rename for the schema.
         vfc = vfc.drop_duplicates(["item_id", "image_condition"])
         vfc = vfc.rename(columns={"parsed_index": "predicted_index"})

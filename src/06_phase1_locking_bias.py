@@ -69,10 +69,11 @@ import seaborn as sns
 from scipy.stats import binomtest
 from statsmodels.stats.proportion import proportion_confint
 
-from src.config import DATA_PROCESSED, FIGURES, RESULTS, ROOT
+from src.config import FIGURES, RESULTS, ROOT
 from src.plotting import REGIME_LABELS, set_default_style
+from src.utils import responses_table_path
 
-DEFAULT_INPUT = DATA_PROCESSED / "phase1_responses.csv"
+DEFAULT_INPUT = responses_table_path()  # human-labeled overlay if present
 DEFAULT_TABLE = RESULTS / "tables" / "table02_phase1_locking_bias.csv"
 DEFAULT_FIG = FIGURES / "fig03_phase1_locking_bias"
 DEFAULT_FIG_TOPO = FIGURES / "fig04_phase1_topological_commitment"

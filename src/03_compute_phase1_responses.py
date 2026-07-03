@@ -33,17 +33,21 @@ that intentional dedup.
 
 Usage
 -----
+    # Canonical bucket (results/raw-tok1024/ -> phase1_responses_tok1024.csv):
     python -m src.03_compute_phase1_responses
+    # Demoted 256-token robustness bucket:
+    python -m src.03_compute_phase1_responses --results-raw results/raw \
+        --output data/processed/phase1_responses.csv
 
 Inputs
 ------
     data/processed/stimuli_phase1.csv
-    results/raw/**/scores.jsonl
-    results/raw/**/generations.jsonl
+    results/raw-tok1024/**/scores.jsonl   (canonical default; see
+    results/raw-tok1024/**/generations.jsonl   docs/methodology_decisions.md 2026-07-02)
 
 Outputs
 -------
-    data/processed/phase1_responses.csv
+    data/processed/phase1_responses_tok1024.csv
         One row per (item_id, model_id, regime, cot_condition). Columns:
         item-level provenance (item_id, problem_number, inference_family,
         validity, n_conclusions, correct_answer_index), model id/revision,
@@ -58,16 +62,31 @@ Outputs
 from __future__ import annotations
 
 import argparse
-import json
 import string
 from pathlib import Path
 
 import pandas as pd
 
-from src.config import DATA_PROCESSED, RESULTS, ROOT
+from src.config import DATA_PROCESSED, RESPONSES, RESULTS_RAW_CANONICAL, ROOT
+from src.llm.parse import parse_letter_choice
+from src.llm.prompts import get_option_letters
+from src.utils import (
+    assert_unique_model_ids,
+    dedupe_generations,
+    discover_model_dirs,
+    read_jsonl,
+    text_fingerprint,
+)
 
-DEFAULT_OUTPUT = DATA_PROCESSED / "phase1_responses.csv"
-DEFAULT_RESULTS_RAW = RESULTS / "raw"
+__all__ = [
+    "assert_unique_model_ids",
+    "compute_responses_for_model",
+    "discover_model_dirs",
+    "main",
+]
+
+DEFAULT_OUTPUT = RESPONSES
+DEFAULT_RESULTS_RAW = RESULTS_RAW_CANONICAL
 DEFAULT_STIMULI = DATA_PROCESSED / "stimuli_phase1.csv"
 
 REGIME_VERBALIZED = "verbalized_fc"
@@ -77,66 +96,90 @@ REGIME_DCPMI = "dc_pmi"
 COT_NO = "no_cot"
 COT_YES = "cot"
 
+# Hidden-reasoning markers that must never appear in a no-CoT generation.
+# Thinking mode is a chat-template artifact; Phase 1 scores text models in
+# raw completion mode, so these tags are structurally absent at the
+# 256-token budget — verified on the cluster panel and locked by the
+# tripwire below. See docs/methodology_decisions.md (2026-06-12 Qwen3 entry).
+THINK_TAGS = ("<think>", "</think>")
 
-def _read_jsonl(path: Path) -> list[dict]:
-    """Load a JSONL file as a list of dicts; empty list if absent."""
-    if not path.exists():
-        return []
-    rows: list[dict] = []
-    with path.open("r", encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if line:
-                rows.append(json.loads(line))
-    return rows
+# Post-trained Qwen3 family: at the 1024-token canonical budget these models
+# drift spontaneously into their trained thinking format even in completion
+# mode (no chat template involved). Registered decision: keep them as they
+# are and describe the behavior, so the tripwire downgrades to
+# count-and-report for exactly this set; it stays a hard error for every
+# other model. See docs/methodology_decisions.md (2026-07-02 entry).
+THINK_TAG_TOLERATED_MODELS = frozenset(
+    {
+        "Qwen/Qwen3-0.6B",
+        "Qwen/Qwen3-4B",
+        "Qwen/Qwen3-8B",
+        "Qwen/Qwen3-14B",
+        "Qwen/Qwen3-32B",
+    }
+)
 
 
-def discover_model_dirs(root: Path) -> list[Path]:
+def _check_think_contamination(gens: pd.DataFrame, model_dir: Path) -> None:
     """
-    Find every **direct** subdir of ``root`` that contains a Phase-1
-    ``scores.jsonl``.
+    Guard the no-CoT condition against hidden-reasoning tags.
 
-    Restricted to one level deep on purpose: Phase 2b (visual Exp 4)
-    writes its own ``scores.jsonl`` under
-    ``<model_slug>/exp4_visual/`` with a different column set
-    (``prompt_blocks`` / ``image_*`` / no ``inference_family``).
-    A recursive scan would mix the two and crash the Phase-1
-    aggregator. Phase-2b outputs are consumed by a separate Phase-2b
-    aggregator (TBD) so the contract stays clean.
+    A ``<think>``/``</think>`` tag in a ``variant="full"`` row means the
+    model produced thinking-format output in the no-CoT condition. For
+    models in ``THINK_TAG_TOLERATED_MODELS`` (post-trained Qwen3, per the
+    2026-07-02 tolerate-and-describe decision) this is counted and
+    reported to stdout but the rows are kept as-is. For every other
+    model it is a hard error: the locked completion-mode protocol makes
+    template-triggered thinking structurally impossible, so a hit from a
+    new family is a protocol violation that must force an explicit
+    decision, not pass silently. CoT traces (``variant="full_cot"``) are
+    exempt — visible reasoning is the point of that condition.
+
+    Parameters
+    ----------
+    gens : pd.DataFrame
+        Generation rows for one model, with ``variant`` already
+        normalized (missing → ``"full"``).
+    model_dir : Path
+        The model directory, for the report / error message.
+
+    Raises
+    ------
+    ValueError
+        For non-tolerated models, naming the model directory and the
+        offending item ids.
     """
-    if not root.exists():
-        return []
-    return sorted(p.parent for p in root.glob("*/scores.jsonl"))
-
-
-def _max_new_tokens_of(row: pd.Series) -> int:
-    """Pull ``max_new_tokens`` out of the ``sampling_params`` payload.
-    Defaults to 0 so a row without the field always loses to a row that has it."""
-    sp = row.get("sampling_params")
-    if not isinstance(sp, dict):
-        return 0
-    return int(sp.get("max_new_tokens", 0) or 0)
-
-
-def _dedupe_generations(gens: pd.DataFrame) -> pd.DataFrame:
-    """
-    Keep one row per ``(item_id, variant)`` — the one with the largest
-    ``max_new_tokens``; tie-broken by latest ``timestamp_utc``.
-
-    Rationale: when ``--max-new-tokens`` was bumped between runs (256 →
-    512 → 1024), the cache stores all variants as separate rows on
-    purpose. The aggregator picks the most informative one.
-    """
-    if gens.empty:
-        return gens
-    gens = gens.copy()
-    gens["_mnt"] = gens.apply(_max_new_tokens_of, axis=1)
-    gens = gens.sort_values(
-        ["item_id", "variant", "_mnt", "timestamp_utc"],
-        ascending=[True, True, False, False],
+    if gens.empty or "generated_text" not in gens.columns:
+        return
+    no_cot = gens[gens["variant"] == "full"]
+    text = no_cot["generated_text"].fillna("")
+    contaminated_mask = False
+    for tag in THINK_TAGS:
+        contaminated_mask = contaminated_mask | text.str.contains(tag, regex=False)
+    contaminated = no_cot[contaminated_mask]
+    if contaminated.empty:
+        return
+    model_id = (
+        str(gens["model_id"].iloc[0]) if "model_id" in gens.columns else "<unknown>"
     )
-    gens = gens.drop_duplicates(["item_id", "variant"], keep="first")
-    return gens.drop(columns=["_mnt"]).reset_index(drop=True)
+    item_ids = sorted(contaminated["item_id"].astype(str).unique())
+    preview = ", ".join(item_ids[:10]) + ("…" if len(item_ids) > 10 else "")
+    if model_id in THINK_TAG_TOLERATED_MODELS:
+        print(
+            f"  NOTE: {len(contaminated)} no-CoT generation(s) of {model_id} "
+            f"contain {'/'.join(THINK_TAGS)} (items [{preview}]) — tolerated "
+            "and kept as-is per docs/methodology_decisions.md (2026-07-02 "
+            "tolerate-and-describe entry)."
+        )
+        return
+    raise ValueError(
+        f"Think-tag contamination in no-CoT generations under {model_dir}: "
+        f"{len(contaminated)} row(s) across items [{preview}] contain "
+        f"{'/'.join(THINK_TAGS)}. The no-CoT condition must be free of "
+        "hidden reasoning; exclude or re-run this model, or register a "
+        "tolerate decision (see docs/methodology_decisions.md, 2026-06-12 "
+        "Qwen3 entry and 2026-07-02 amendment)."
+    )
 
 
 def _dedupe_scores(scores: pd.DataFrame) -> pd.DataFrame:
@@ -205,6 +248,45 @@ def _argmax_predictions(
             }
         )
     return pd.DataFrame(out_rows)
+
+
+def _reparse_verbalized_indices(
+    gens: pd.DataFrame, n_by_item: dict[str, int]
+) -> list[int | None]:
+    """
+    Re-parse each generation's free-text answer with the *current* parser.
+
+    Replicates ``src/runners/phase1.py`` exactly: the allowed-letter set is
+    taken from each item's ``n_conclusions`` and the Tier-2 fallback is disabled
+    on ``max_new_tokens`` truncations (see docs/methodology_decisions.md,
+    2026-05-28 entry). Recomputing here — rather than trusting the runner's
+    stored ``parsed_index`` — keeps ``phase1_responses.csv`` in lockstep with
+    ``src.llm.parse`` so a parser improvement is reflected on the next rebuild.
+
+    Parameters
+    ----------
+    gens : pd.DataFrame
+        Generation rows for one CoT condition; must carry ``item_id``,
+        ``generated_text``, and ``finish_reason``.
+    n_by_item : dict[str, int]
+        ``{item_id: n_conclusions}`` — selects the allowed-letter set per item.
+
+    Returns
+    -------
+    list[int | None]
+        The parsed answer index per row (``None`` for ambiguous/unparsed),
+        aligned to ``gens`` row order.
+    """
+    indices: list[int | None] = []
+    for item_id, text, finish_reason in zip(
+        gens["item_id"], gens["generated_text"], gens["finish_reason"]
+    ):
+        allowed = get_option_letters(int(n_by_item[str(item_id)]))
+        allow_fallback = str(finish_reason) != "max_new_tokens"
+        indices.append(
+            parse_letter_choice(text or "", allowed, allow_fallback=allow_fallback)
+        )
+    return indices
 
 
 def _compute_regimes_for_condition(
@@ -276,15 +358,49 @@ def _compute_regimes_for_condition(
     regime3["regime"] = REGIME_DCPMI
 
     if not gens.empty:
-        regime1 = gens[["item_id", "parsed_index", "finish_reason"]].copy()
-        regime1 = regime1.rename(columns={"parsed_index": "predicted_index"})
+        regime1 = gens[["item_id", "finish_reason"]].copy()
+        # The verbalized-FC answer index is recomputed from ``generated_text``
+        # with the *current* parser, NOT copied from the runner's
+        # generation-time ``parsed_index`` (which freezes whatever parser
+        # version produced the run). ``phase1_responses.csv`` is the
+        # "parser-only baseline" the human-label overlay sits on
+        # (src/03c_apply_human_labels.py); copying a stale parse here silently
+        # propagates an old parser into every verbalized_fc analysis, so a
+        # later parser improvement never reaches the responses table.
+        if "generated_text" in gens.columns:
+            regime1["predicted_index"] = _reparse_verbalized_indices(gens, n_by_item)
+            # Fingerprint of the exact generation backing this row, so human
+            # parse-audit verdicts can be tied to it (and refused after a
+            # re-run changes the text). See docs/methodology_decisions.md
+            # (2026-06-12 fingerprint amendment).
+            regime1["gen_text_sha256"] = (
+                gens["generated_text"].fillna("").map(text_fingerprint).values
+            )
+        else:
+            # No ``generated_text`` to re-parse (legacy/malformed file): fall
+            # back to the stored parse rather than silently blanking the row.
+            regime1["predicted_index"] = gens["parsed_index"].to_numpy()
         regime1["regime"] = REGIME_VERBALIZED
     else:
         regime1 = pd.DataFrame(
             columns=["item_id", "predicted_index", "regime", "finish_reason"]
         )
 
-    out = pd.concat([regime1, regime2, regime3], ignore_index=True)
+    # Concatenate only the regimes that actually produced rows. A
+    # generate-only model (no logprob scores) yields empty regime2/regime3;
+    # an empty frame's object-dtype columns would otherwise be excluded from
+    # dtype inference and trip pandas' "concatenation with empty or all-NA
+    # entries" FutureWarning. Excluding them up front is the fix pandas
+    # itself recommends; the canonical column set is restored downstream by
+    # ``compute_responses_for_model``'s ``ordered_cols`` reindex.
+    #
+    # When *every* regime is empty (e.g. an item whose score rows are all
+    # incomplete and which has no generations) we fall back to the full
+    # all-empty list, which concatenates without the warning and preserves
+    # the original empty-with-columns result so the item drops out cleanly.
+    regimes = (regime1, regime2, regime3)
+    nonempty_regimes = [frame for frame in regimes if not frame.empty]
+    out = pd.concat(nonempty_regimes or list(regimes), ignore_index=True)
     out["cot_condition"] = cot_condition
     return out
 
@@ -318,8 +434,8 @@ def compute_responses_for_model(
     pd.DataFrame
         One row per (item_id, regime, cot_condition) for this model.
     """
-    score_rows = _read_jsonl(model_dir / "scores.jsonl")
-    gen_rows = _read_jsonl(model_dir / "generations.jsonl")
+    score_rows = read_jsonl(model_dir / "scores.jsonl")
+    gen_rows = read_jsonl(model_dir / "generations.jsonl")
     if not score_rows and not gen_rows:
         return pd.DataFrame()
 
@@ -333,6 +449,8 @@ def compute_responses_for_model(
     elif not gens.empty:
         gens["variant"] = gens["variant"].fillna("full")
 
+    _check_think_contamination(gens, model_dir)
+
     # ---- Deduplicate cache-coexisting rows ----
     # The runner's cache key includes ``max_new_tokens`` for generations
     # and is per-(prompt, completion) for scores. If a model was re-run
@@ -342,7 +460,7 @@ def compute_responses_for_model(
     # the row with the **larger ``max_new_tokens``** (more headroom →
     # more likely to reach a commitment); ties broken by latest
     # ``timestamp_utc``.
-    gens = _dedupe_generations(gens)
+    gens = dedupe_generations(gens)
     scores = _dedupe_scores(scores)
 
     model_id = (
@@ -465,6 +583,7 @@ def compute_responses_for_model(
         "predicted_letter",
         "correct_bool",
         "finish_reason",
+        "gen_text_sha256",
         "logprob_full",
         "logprob_baseline",
         "dcpmi",
@@ -472,6 +591,14 @@ def compute_responses_for_model(
     for col in ordered_cols:
         if col not in combined.columns:
             combined[col] = pd.NA
+    # Force the score columns to float64 even when a model populated none of
+    # them (e.g. a generate-only backend), so every per-model frame exposes
+    # the same dtype. Otherwise an all-NA score column stays ``object`` and
+    # concatenating it with a float64 column from a logprob model trips
+    # pandas' "empty or all-NA entries" FutureWarning in ``main``.
+    score_cols = ["logprob_full", "logprob_baseline", "dcpmi"]
+    for col in score_cols:
+        combined[col] = pd.to_numeric(combined[col], errors="coerce")
     return combined[ordered_cols]
 
 
@@ -511,8 +638,9 @@ def main() -> None:
         default=DEFAULT_RESULTS_RAW,
         help=(
             "Root directory containing one subdir per model with "
-            "scores.jsonl + generations.jsonl (default: results/raw/). "
-            "Pass results/raw/_smoketest to aggregate the smoke-test cache."
+            "scores.jsonl + generations.jsonl (default: results/raw-tok1024/, "
+            "the canonical bucket — 2026-07-02 methodology entry). Pass "
+            "results/raw to aggregate the 256-token robustness bucket."
         ),
     )
     parser.add_argument(
@@ -525,7 +653,10 @@ def main() -> None:
         "--output",
         type=Path,
         default=DEFAULT_OUTPUT,
-        help="Destination CSV (default: data/processed/phase1_responses.csv).",
+        help=(
+            "Destination CSV (default: data/processed/"
+            "phase1_responses_tok1024.csv, matching the canonical bucket)."
+        ),
     )
     args = parser.parse_args()
 
@@ -541,6 +672,8 @@ def main() -> None:
             print(f"  {d.relative_to(ROOT)}")
         except ValueError:
             print(f"  {d}")
+
+    assert_unique_model_ids(model_dirs)
 
     frames = [compute_responses_for_model(d, stimuli) for d in model_dirs]
     responses = pd.concat([f for f in frames if not f.empty], ignore_index=True)

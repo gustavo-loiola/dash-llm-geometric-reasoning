@@ -72,9 +72,10 @@ import statsmodels.api as sm
 import statsmodels.formula.api as smf
 from statsmodels.tools.sm_exceptions import PerfectSeparationError
 
-from src.config import DATA_PROCESSED, RESULTS, ROOT
+from src.config import RESULTS, ROOT
+from src.utils import responses_table_path
 
-DEFAULT_INPUT = DATA_PROCESSED / "phase1_responses.csv"
+DEFAULT_INPUT = responses_table_path()  # human-labeled overlay if present
 DEFAULT_COEFFS = RESULTS / "tables" / "table01_phase1_glm_coefficients.csv"
 DEFAULT_MODELS_DIR = ROOT / "models" / "phase1_glm"
 

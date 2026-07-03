@@ -78,8 +78,9 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from scipy.stats import binomtest
 
-from src.config import DATA_PROCESSED, FIGURES, RESULTS, ROOT
+from src.config import FIGURES, RESULTS, ROOT
 from src.plotting import REGIME_LABELS, set_default_style
+from src.utils import responses_table_path
 
 # Re-import the locking-bias module to share the canonical metric
 # definitions (containment-index list, chance baselines, the
@@ -97,7 +98,7 @@ METRIC_LOCKED_CONFIG = _lb.METRIC_LOCKED_CONFIG
 _CONTAINMENT_INDICES_CIRCLE = _lb._CONTAINMENT_INDICES_CIRCLE
 _verify_containment_assumption = _lb._verify_containment_assumption
 
-DEFAULT_INPUT = DATA_PROCESSED / "phase1_responses.csv"
+DEFAULT_INPUT = responses_table_path()  # human-labeled overlay if present
 DEFAULT_TABLE = RESULTS / "tables" / "table04_phase2_cot_effect.csv"
 DEFAULT_FIG = FIGURES / "fig06_phase2_cot_effect"
 

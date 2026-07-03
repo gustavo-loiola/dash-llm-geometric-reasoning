@@ -67,8 +67,9 @@ from scipy.stats import pearsonr, spearmanr
 
 from src.config import DATA_PROCESSED, FIGURES, RESULTS, ROOT
 from src.plotting import REGIME_LABELS, set_default_style
+from src.utils import responses_table_path
 
-DEFAULT_RESPONSES = DATA_PROCESSED / "phase1_responses.csv"
+DEFAULT_RESPONSES = responses_table_path()  # human-labeled overlay if present
 DEFAULT_HUMAN_RATES = DATA_PROCESSED / "human_per_item_rates.csv"
 DEFAULT_TABLE = RESULTS / "tables" / "table05_human_llm_correlation.csv"
 DEFAULT_FIG = FIGURES / "fig08_human_llm_correlation"
