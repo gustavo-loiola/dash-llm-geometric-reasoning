@@ -1,0 +1,49 @@
+model_id,regime,image_condition,experiment,n_items,llm_mean_accuracy,human_mean_accuracy,human_design,note,pearson_r,pearson_p,pearson_ci_lower,pearson_ci_upper,spearman_rho,spearman_p
+Qwen/Qwen2.5-VL-32B-Instruct,dc_pmi,locked,4,8,0.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+Qwen/Qwen2.5-VL-32B-Instruct,dc_pmi,nonlocked,4,8,0.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+Qwen/Qwen2.5-VL-32B-Instruct,raw_logprob,locked,4,8,1.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+Qwen/Qwen2.5-VL-32B-Instruct,raw_logprob,nonlocked,4,8,1.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+Qwen/Qwen2.5-VL-32B-Instruct,verbalized_fc,locked,4,8,0.125,0.5625,between-subjects (Exp 4),"accuracy correlation only; human Exp-4 is between-subjects vs within-model LLM, so no item-level bias correlation is claimed",-0.022118697760190348,0.9585409663152105,-0.7156373817001371,0.6933612697213303,0.24892194409350665,0.5521926406470754
+Qwen/Qwen2.5-VL-32B-Instruct,verbalized_fc,nonlocked,4,8,0.125,0.5625,between-subjects (Exp 4),"accuracy correlation only; human Exp-4 is between-subjects vs within-model LLM, so no item-level bias correlation is claimed",0.6856796305659035,0.06048382697358691,-0.03675030612505041,0.9374133131707462,0.5808178695515156,0.13110228460382842
+Qwen/Qwen2.5-VL-3B-Instruct,dc_pmi,locked,4,8,0.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+Qwen/Qwen2.5-VL-3B-Instruct,dc_pmi,nonlocked,4,8,0.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+Qwen/Qwen2.5-VL-3B-Instruct,raw_logprob,locked,4,8,1.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+Qwen/Qwen2.5-VL-3B-Instruct,raw_logprob,nonlocked,4,8,1.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+Qwen/Qwen2.5-VL-3B-Instruct,verbalized_fc,locked,4,8,0.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+Qwen/Qwen2.5-VL-3B-Instruct,verbalized_fc,nonlocked,4,8,0.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+Qwen/Qwen2.5-VL-7B-Instruct,dc_pmi,locked,4,8,0.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+Qwen/Qwen2.5-VL-7B-Instruct,dc_pmi,nonlocked,4,8,0.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+Qwen/Qwen2.5-VL-7B-Instruct,raw_logprob,locked,4,8,1.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+Qwen/Qwen2.5-VL-7B-Instruct,raw_logprob,nonlocked,4,8,1.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+Qwen/Qwen2.5-VL-7B-Instruct,verbalized_fc,locked,4,8,1.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+Qwen/Qwen2.5-VL-7B-Instruct,verbalized_fc,nonlocked,4,8,1.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+google/gemma-3-12b-it,dc_pmi,locked,4,8,0.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+google/gemma-3-12b-it,dc_pmi,nonlocked,4,8,0.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+google/gemma-3-12b-it,raw_logprob,locked,4,8,1.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+google/gemma-3-12b-it,raw_logprob,nonlocked,4,8,1.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+google/gemma-3-12b-it,verbalized_fc,locked,4,8,0.125,0.5625,between-subjects (Exp 4),"accuracy correlation only; human Exp-4 is between-subjects vs within-model LLM, so no item-level bias correlation is claimed",-0.022118697760190348,0.9585409663152105,-0.7156373817001371,0.6933612697213303,0.24892194409350665,0.5521926406470754
+google/gemma-3-12b-it,verbalized_fc,nonlocked,4,8,0.125,0.5625,between-subjects (Exp 4),"accuracy correlation only; human Exp-4 is between-subjects vs within-model LLM, so no item-level bias correlation is claimed",-0.022118697760190348,0.9585409663152105,-0.7156373817001371,0.6933612697213303,0.24892194409350665,0.5521926406470754
+google/gemma-3-27b-it,dc_pmi,locked,4,8,0.5,0.5625,between-subjects (Exp 4),"accuracy correlation only; human Exp-4 is between-subjects vs within-model LLM, so no item-level bias correlation is claimed",0.731507169975816,0.039167396099516374,0.05538237938152437,0.947677599304525,0.8781140799175227,0.0041231612519065566
+google/gemma-3-27b-it,dc_pmi,nonlocked,4,8,0.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+google/gemma-3-27b-it,raw_logprob,locked,4,8,1.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+google/gemma-3-27b-it,raw_logprob,nonlocked,4,8,1.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+google/gemma-3-27b-it,verbalized_fc,locked,4,7,0.2857142857142857,0.5739795918367346,between-subjects (Exp 4),"accuracy correlation only; human Exp-4 is between-subjects vs within-model LLM, so no item-level bias correlation is claimed",0.4845025703781205,0.2705213349135485,-0.42282794761014325,0.9067317956199409,0.6324555320336758,0.12746400815811626
+google/gemma-3-27b-it,verbalized_fc,nonlocked,4,8,0.375,0.5625,between-subjects (Exp 4),"accuracy correlation only; human Exp-4 is between-subjects vs within-model LLM, so no item-level bias correlation is claimed",0.4079685725204622,0.31569791207910464,-0.41641805392269554,0.8641980387732164,0.6235022213916492,0.09858404024531589
+google/gemma-3-4b-it,dc_pmi,locked,4,8,0.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+google/gemma-3-4b-it,dc_pmi,nonlocked,4,8,0.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+google/gemma-3-4b-it,raw_logprob,locked,4,8,1.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+google/gemma-3-4b-it,raw_logprob,nonlocked,4,8,1.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+google/gemma-3-4b-it,verbalized_fc,locked,4,8,0.375,0.5625,between-subjects (Exp 4),"accuracy correlation only; human Exp-4 is between-subjects vs within-model LLM, so no item-level bias correlation is claimed",0.6799476208674369,0.06354587925501888,-0.04747022214077719,0.9360979431645758,0.45345616101210856,0.2591310283609635
+google/gemma-3-4b-it,verbalized_fc,nonlocked,4,8,0.375,0.5625,between-subjects (Exp 4),"accuracy correlation only; human Exp-4 is between-subjects vs within-model LLM, so no item-level bias correlation is claimed",0.8008271979105369,0.016919729253013185,0.22069992798895877,0.9623983114085288,0.8502303018977035,0.007483552173959172
+llava-hf/llava-onevision-qwen2-7b-ov-hf,dc_pmi,locked,4,8,0.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+llava-hf/llava-onevision-qwen2-7b-ov-hf,dc_pmi,nonlocked,4,8,0.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+llava-hf/llava-onevision-qwen2-7b-ov-hf,raw_logprob,locked,4,8,1.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+llava-hf/llava-onevision-qwen2-7b-ov-hf,raw_logprob,nonlocked,4,8,1.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+llava-hf/llava-onevision-qwen2-7b-ov-hf,verbalized_fc,locked,4,8,0.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+llava-hf/llava-onevision-qwen2-7b-ov-hf,verbalized_fc,nonlocked,4,8,0.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+mistral-community/pixtral-12b,dc_pmi,locked,4,8,0.125,0.5625,between-subjects (Exp 4),"accuracy correlation only; human Exp-4 is between-subjects vs within-model LLM, so no item-level bias correlation is claimed",0.5087300484843801,0.19793115502746633,-0.3054392894601817,0.8932009080454296,0.4148699068225111,0.3067678173002428
+mistral-community/pixtral-12b,dc_pmi,nonlocked,4,8,0.25,0.5625,between-subjects (Exp 4),"accuracy correlation only; human Exp-4 is between-subjects vs within-model LLM, so no item-level bias correlation is claimed",-0.06757373783994854,0.8736844080516706,-0.7371457158595768,0.6689529814083894,0.25348970020979117,0.5446749367469639
+mistral-community/pixtral-12b,raw_logprob,locked,4,8,1.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+mistral-community/pixtral-12b,raw_logprob,nonlocked,4,8,1.0,0.5625,between-subjects (Exp 4),constant accuracy on one side; correlation undefined,,,,,,
+mistral-community/pixtral-12b,verbalized_fc,locked,4,8,0.5,0.5625,between-subjects (Exp 4),"accuracy correlation only; human Exp-4 is between-subjects vs within-model LLM, so no item-level bias correlation is claimed",-0.6144660227796853,0.10503108505072056,-0.9205451406689225,0.15909439034706618,-0.49393916995360654,0.21347511756426915
+mistral-community/pixtral-12b,verbalized_fc,nonlocked,4,8,0.375,0.5625,between-subjects (Exp 4),"accuracy correlation only; human Exp-4 is between-subjects vs within-model LLM, so no item-level bias correlation is claimed",-0.28708899547736233,0.4905541789892536,-0.8248845993062194,0.5234874574490637,-0.22672808050605428,0.5892290451039511

@@ -1,0 +1,10 @@
+resolution_px,regime,n_pairs,rate_locked,rate_nonlocked,rate_diff,coef_mean,coef_sd,coef_ci_lower,coef_ci_upper,odds_ratio,mcnemar_pooled_b,mcnemar_pooled_c,mcnemar_pooled_p,estimator,is_canonical,ci_excludes_zero,matches_canonical_sign,robust_cell
+512,verbalized_fc,32,0.71875,0.78125,0.0625,0.8331831896640585,0.6285436744621713,-0.3987397749922654,2.0651061543203824,2.3006304398639448,2,4,0.6875,binomial_bayes_mixed_glm,False,False,False,False
+768,verbalized_fc,31,0.7419354838709677,0.7096774193548387,-0.032258064516129,-0.145641952415783,0.5518222923641618,-1.2271937713158725,0.9359098664843062,0.864467168160938,4,3,1.0,binomial_bayes_mixed_glm,True,False,True,False
+1024,verbalized_fc,32,0.75,0.65625,-0.09375,-0.7029477970022291,0.5306224094176991,-1.7429486088507866,0.3370530148463284,0.4951236265438842,5,2,0.453125,binomial_bayes_mixed_glm,False,False,True,False
+512,raw_logprob,32,0.0,0.0,0.0,,,,,,0,0,1.0,skipped (insufficient variation / <2 models),False,False,False,False
+768,raw_logprob,32,0.0,0.0,0.0,,,,,,0,0,1.0,skipped (insufficient variation / <2 models),True,False,False,False
+1024,raw_logprob,32,0.0,0.0,0.0,,,,,,0,0,1.0,skipped (insufficient variation / <2 models),False,False,False,False
+512,dc_pmi,32,0.4375,0.25,-0.1875,-1.473919889059264,0.5172899739286803,-2.4877896075231405,-0.4600501705953872,0.2290259669505383,6,0,0.03125,binomial_bayes_mixed_glm,False,True,True,True
+768,dc_pmi,32,0.5625,0.21875,-0.34375,-2.4425093877860835,0.5153725797405923,-3.4526210826971413,-1.4323976928750255,0.086942405283614,11,0,0.0009765625,binomial_bayes_mixed_glm,True,True,True,True
+1024,dc_pmi,32,0.5625,0.1875,-0.375,-3.422467996029765,0.6190599803688791,-4.635803261822841,-2.209132730236689,0.0326318003233508,12,0,0.00048828125,binomial_bayes_mixed_glm,False,True,True,True
