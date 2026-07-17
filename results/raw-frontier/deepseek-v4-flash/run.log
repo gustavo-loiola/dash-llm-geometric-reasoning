@@ -1,0 +1,23 @@
+Loading deepseek-v4-flash...
+  backend=deepseek  temperature=0.0  logprobs=True  top_logprobs=None  max_api_calls=120  min_interval=0.0s
+  model_revision = deepseek-v4-flash
+Loaded 36/78 items from data\processed\stimuli_phase1.csv  (--only-exp 2)
+Writing to results\raw-frontier\deepseek-v4-flash
+  max_new_tokens = 2048
+  max_truncations = 10 per variant
+
+  [info] adapter cannot return logprobs (LogprobUnavailableError); skipping regimes 2/3 (raw logprob + DC-PMI). Running regime 1 only.
+  [  5/36] inv_005  (scores: +0/0c  gens: +15/0c)
+  [ 10/36] inv_010  (scores: +0/0c  gens: +30/0c)
+  [ 15/36] inv_015  (scores: +0/0c  gens: +45/0c)
+  [ 20/36] val_002  (scores: +0/0c  gens: +60/0c)
+  [ 25/36] val_007  (scores: +0/0c  gens: +75/0c)
+  [ 30/36] val_012  (scores: +0/0c  gens: +90/0c)
+  [ 35/36] val_017  (scores: +0/0c  gens: +105/0c)
+  [ 36/36] val_018  (scores: +0/0c  gens: +108/0c)
+
+Summary:
+  scores:      new=   0  cached=   0
+  generations: new= 108  cached=   0
+  unusable:    truncated=   2  unparsed=   2  (of the new generations)
+  [warn] some generations hit the token cap and are probably unparseable; raise the relevant --*-max-new-tokens before trusting this model's rows.

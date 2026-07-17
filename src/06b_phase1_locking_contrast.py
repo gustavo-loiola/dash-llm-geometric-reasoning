@@ -291,9 +291,26 @@ def fit_mixed(cell: pd.DataFrame) -> dict:
         "coef_ci_upper": float("nan"),
         "odds_ratio": float("nan"),
     }
+    # Name the actual trigger. The old compound string
+    # "skipped (insufficient variation / <2 models)" could not say which
+    # condition fired, and readers of the frontier think row (n_models=3,
+    # 54/54 correct) misread it as "we only had 3 models" when the real cause
+    # was the accuracy ceiling — a scientifically opposite message.
     n_models = int(cell["model_id"].nunique())
-    if n_models < 2 or cell["correct"].nunique() < 2 or cell["locking"].nunique() < 2:
-        out["estimator"] = "skipped (insufficient variation / <2 models)"
+    reasons: list[str] = []
+    if n_models < 2:
+        reasons.append(f"only {n_models} model(s)")
+    if cell["correct"].nunique() < 2:
+        acc = float(cell["correct"].mean())
+        reasons.append(
+            f"no variation in `correct`: every one of {len(cell)} observations is "
+            f"{'correct' if acc == 1.0 else 'incorrect'} (accuracy {acc:.3f}), so the "
+            "cell is at a ceiling/floor and a GLM is not identified"
+        )
+    if cell["locking"].nunique() < 2:
+        reasons.append("only one level of `locking` present")
+    if reasons:
+        out["estimator"] = "skipped (" + "; ".join(reasons) + ")"
         return out
 
     vc = {"item": "0 + C(item_id)", "model": "0 + C(model_id)"}

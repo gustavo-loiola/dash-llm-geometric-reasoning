@@ -11,30 +11,43 @@ Usage
 -----
     .venv/Scripts/streamlit run scripts/dashboard.py
 
-    # Supervisor-facing view (Overview, Model Overview, Statistical Results,
-    # Raw Inspector, Vision — pinned to the canonical sources, no folder
-    # choice, no labelling write path). Set via the DASHBOARD_PUBLIC env var,
+    # Supervisor-facing view (Overview, Model Overview, Choice dist.,
+    # Statistical Results, Raw Inspector, Vision — no free-form folder choice,
+    # no labelling write path; a Panel toggle switches between the Local and
+    # Frontier buckets, one at a time). Set via the DASHBOARD_PUBLIC env var,
     # which scripts/dashboard_public.py does for you — point a host at that file.
     .venv/Scripts/streamlit run scripts/dashboard_public.py
 
 Inputs
 ------
-    data/processed/phase1_responses.csv          (source: raw)
-    data/processed/phase1_responses_cpu.csv      (source: raw-cpu, optional)
+    data/processed/phase1_responses.csv           (source: raw)
+    data/processed/phase1_responses_cpu.csv       (source: raw-cpu, optional)
+    data/processed/phase1_responses_frontier.csv  (source: raw-frontier, optional)
     data/processed/stimuli_phase1.csv
     data/processed/human_aggregates.csv
-    results/raw-tok1024/<model_slug>/{generations,scores}.jsonl (source: raw-tok1024)
-    results/raw/<model_slug>/{generations,scores}.jsonl        (source: raw)
-    results/raw-cpu/<model_slug>/{generations,scores}.jsonl    (source: raw-cpu)
+    results/raw-tok1024/<model_slug>/{generations,scores}.jsonl  (source: raw-tok1024)
+    results/raw/<model_slug>/{generations,scores}.jsonl          (source: raw)
+    results/raw-cpu/<model_slug>/{generations,scores}.jsonl      (source: raw-cpu)
+    results/raw-frontier/<model_slug>/{generations,scores}.jsonl (source: raw-frontier)
     results/tables/table01_phase1_glm_coefficients.csv
     results/figures/*.png
 
 Every row is tagged with ``source`` ("raw-tok1024" = canonical 1024-token runs,
-"raw" = demoted 256-token robustness runs, "raw-cpu" = earlier CPU runs) and a
-sidebar Source filter selects between them (default: canonical only). To
-populate the raw-cpu table:
+"raw" = demoted 256-token robustness runs, "raw-cpu" = earlier CPU runs,
+"raw-frontier" = hosted frontier tier). Locally a sidebar Source multiselect
+picks between them (default: canonical only); public mode replaces it with a
+Panel toggle offering Local (raw-tok1024) or Frontier (raw-frontier), one at a
+time. To populate the raw-cpu table:
     python -m src.03_compute_phase1_responses \
         --results-raw results/raw-cpu --output data/processed/phase1_responses_cpu.csv
+and the frontier table:
+    python -m src.03_compute_phase1_responses \
+        --results-raw results/raw-frontier \
+        --output data/processed/phase1_responses_frontier.csv
+
+The frontier source is verbalized-FC only (hosted chat APIs cannot score a
+supplied continuation) and its models have no published parameter count, so it
+must not be pooled with the local buckets — select it alone.
 
 Outputs (parse-audit labelling only)
 ------------------------------------
@@ -47,6 +60,7 @@ import html
 import json
 import os
 import sys
+from collections.abc import Iterable
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -73,11 +87,14 @@ from src.config import (  # noqa: E402
     DATA_PROCESSED,
     PARSE_AUDIT_WORKLIST,
     RESPONSES,
+    RESPONSES_FRONTIER,
+    RESPONSES_FRONTIER_LABELED,
     RESPONSES_LABELED,
     RESPONSES_TOK256,
     RESPONSES_TOK256_LABELED,
     RESULTS,
     RESULTS_RAW_CANONICAL,
+    RESULTS_RAW_FRONTIER,
     VISUAL_PARSE_AUDIT_LABELS,
     VISUAL_PARSE_AUDIT_WORKLIST,
     VISUAL_RESPONSES,
@@ -89,29 +106,116 @@ from src.llm.parse import (  # noqa: E402
     explain_letter_choice,
 )
 from src.llm.prompts import get_option_letters  # noqa: E402
+from src.model_metadata import load_model_metadata  # noqa: E402
 from src.utils import text_fingerprint  # noqa: E402
 
 
-def _load_exp2_overview_module():
+def _load_pipeline_module(stem: str, mod_name: str):
     """
-    Import ``src/20_exp2_model_overview.py`` despite its numeric-prefixed name.
+    Import a numeric-prefixed ``src/NN_*.py`` pipeline module by file path.
 
     The pipeline-script naming convention (``NN_*.py``) yields module names that
-    are not valid Python identifiers, so a plain ``import`` fails. We load it by
-    file path, mirroring how the test suite imports the numbered modules.
+    are not valid Python identifiers, so a plain ``import`` fails. We load each
+    by file path, mirroring how the test suite imports the numbered modules. The
+    dashboard reuses these scripts' pure ``compute_*`` functions so a subset
+    re-slice (Results Explorer tab) recomputes results with the *same* code the
+    canonical pipeline runs — never a re-implementation that could drift.
+
+    Parameters
+    ----------
+    stem : str
+        The file stem without extension, e.g. ``"06_phase1_locking_bias"``.
+    mod_name : str
+        A valid identifier to register the loaded module under.
     """
     import importlib.util
 
-    path = _ROOT / "src" / "20_exp2_model_overview.py"
-    spec = importlib.util.spec_from_file_location("exp2_model_overview", path)
+    path = _ROOT / "src" / f"{stem}.py"
+    spec = importlib.util.spec_from_file_location(mod_name, path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-_EXP2_OVERVIEW = _load_exp2_overview_module()
+_EXP2_OVERVIEW = _load_pipeline_module("20_exp2_model_overview", "exp2_model_overview")
 compute_exp2_overview = _EXP2_OVERVIEW.compute_exp2_overview
+
+# Pure per-model compute functions reused by the Results Explorer tab. Loaded
+# once at import; each takes a responses DataFrame and returns a result table,
+# so calling them on a model-filtered frame recomputes the canonical tables on
+# the chosen subset. The heavy / side-effecting fits (05's fit_all writes .txt
+# summaries; 06b/15/18 fit mixed-effects models) are deliberately NOT loaded —
+# the Explorer is the cheap, inherently per-model set only.
+_LOCKING_BIAS = _load_pipeline_module("06_phase1_locking_bias", "phase1_locking_bias")
+compute_bias_metrics = _LOCKING_BIAS.compute_bias_metrics
+_REGIME_AGREEMENT = _load_pipeline_module(
+    "07_phase1_regime_agreement", "phase1_regime_agreement"
+)
+compute_agreement = _REGIME_AGREEMENT.compute_agreement
+_COT_EFFECT = _load_pipeline_module("08_phase2_cot_effect", "phase2_cot_effect")
+compute_cot_effect = _COT_EFFECT.compute_cot_effect
+_HUMAN_CORR = _load_pipeline_module("10_human_llm_correlation", "human_llm_correlation")
+compute_correlations = _HUMAN_CORR.compute_correlations
+# src/23 supplies the choice-behavior / entropy metrics (balanced accuracy,
+# reject share, normalised choice entropy) surfaced as headline numbers in
+# nb04_findings_report §3. build_table(_prepare(df)) is the reusable pair.
+_CHOICE_BEHAVIOR = _load_pipeline_module(
+    "23_phase1_choice_behavior", "phase1_choice_behavior"
+)
+compute_choice_behavior = _CHOICE_BEHAVIOR.build_table
+_prepare_choice_frame = _CHOICE_BEHAVIOR._prepare
+
+# src/24 + src/25 supply the nb05 "competence is not human-likeness" decomposition:
+# the three alignment senses (direction / level / signature) and the panel-level
+# dissociation of competence against each. All correlation / RMSE — no model
+# fitting — so they re-slice live on a model subset exactly like 06/07/08/10/20/23.
+_ALIGN_DECOMP = _load_pipeline_module(
+    "24_human_alignment_decomposition", "human_alignment_decomposition"
+)
+compute_alignment = _ALIGN_DECOMP.compute_alignment
+compute_locking_deconfound = _ALIGN_DECOMP.compute_locking_deconfound
+_COMPETENCE_ALIGN = _load_pipeline_module(
+    "25_competence_vs_alignment", "competence_vs_alignment"
+)
+build_model_table = _COMPETENCE_ALIGN.build_model_table
+compute_dissociation = _COMPETENCE_ALIGN.compute_dissociation
+compute_deconfounded_dissociation = _COMPETENCE_ALIGN.compute_deconfounded_dissociation
+# [(column, human-readable label)] for the alignment components crossed against
+# competence; mirrors src/25 so the dashboard never re-hardcodes the sign notes.
+ALIGNMENT_COMPONENTS: list[tuple[str, str]] = list(_COMPETENCE_ALIGN.COMPONENTS)
+
+# The reasoning-feature extractor (src/16). We import it for its *frozen*
+# lexicons so the Reasoning Audit tab highlights the exact spans each regex
+# matched — re-hardcoding the patterns here would let them silently drift from
+# the extractor being validated.
+_REASONING_FEATURES = _load_pipeline_module(
+    "16_extract_reasoning_features", "extract_reasoning_features"
+)
+# Feature column -> the compiled-regex lexicon that produces it. Keys must match
+# the ``reasoning_features.csv`` columns. Length/commitment/enumeration and the
+# degeneration primitives (compression_ratio, prompt_echo, empty_or_stub) have no
+# lexicon (not highlightable) and are absent here by design. The 2026-07-09
+# additive columns are wired here too, so highlighting stays in lockstep with the
+# extractor. ``src/16``'s bare ``re.compile`` lexicons are single patterns, so
+# they are wrapped in a 1-tuple to match ``_highlight_lexicon_html``'s iteration.
+_REASONING_LEXICONS: dict[str, tuple] = {
+    "counterexample_markers": _REASONING_FEATURES._COUNTEREXAMPLE,
+    "definitional_moves": _REASONING_FEATURES._DEFINITIONAL,
+    "logical_connectives": _REASONING_FEATURES._CONNECTIVES,
+    "hedging": _REASONING_FEATURES._HEDGING,
+    "self_correction": _REASONING_FEATURES._SELF_CORRECTION,
+    "coordinate_instantiation": _REASONING_FEATURES._COORDINATE,
+    "think_tag": _REASONING_FEATURES._THINK_TAG,
+    "necessity_affirmation": _REASONING_FEATURES._NECESSITY_AFFIRMATION,
+    "necessity_negation": _REASONING_FEATURES._NECESSITY_NEGATION,
+    "possibility_markers": _REASONING_FEATURES._POSSIBILITY,
+    "coordinate_pair": (_REASONING_FEATURES._COORDINATE_PAIR,),
+    "latex_math": (_REASONING_FEATURES._LATEX_MATH,),
+    "markdown_structure": (_REASONING_FEATURES._MARKDOWN_STRUCTURE,),
+    "off_task_continuation": (_REASONING_FEATURES._OFF_TASK,),
+    "non_english": (_REASONING_FEATURES._SCRIPT_DRIFT,),
+}
 
 try:
     from src.plotting import REGIME_LABELS
@@ -122,7 +226,34 @@ except Exception:
         "dc_pmi": "DC-PMI",
     }
 
-COT_LABELS: dict[str, str] = {"no_cot": "No CoT", "cot": "CoT"}
+# The three rungs of the within-model reasoning factor, in ladder order:
+# reasoning elicited by nothing → by our prompt → by the model's own chat
+# template. See docs/methodology_decisions.md (2026-07-08 Phase 3 entry, D2;
+# renamed from "trained" 2026-07-16 — "trained" collides with is_instruct).
+COT_LABELS: dict[str, str] = {
+    "no_cot": "No CoT",
+    "cot": "CoT",
+    "think": "Native <think>",
+}
+COT_ORDER: tuple[str, ...] = ("no_cot", "cot", "think")
+REGIME_ORDER: tuple[str, ...] = ("verbalized_fc", "raw_logprob", "dc_pmi")
+
+# Options of the scoring-regime radio. "Native" is NOT a stored regime value: it
+# means "each model's own read-out" (verbalized free choice for instruct/chat
+# models, raw log-prob for base ones) and resolves through the precomputed
+# `is_native_regime` flag, which is why it has no entry in REGIME_MODE_MAP.
+REGIME_MODE_NATIVE = "Native (per model type)"
+REGIME_MODES: tuple[str, ...] = (
+    REGIME_MODE_NATIVE,
+    "Verbalized FC",
+    "Raw logprob",
+    "DC-PMI",
+)
+REGIME_MODE_MAP: dict[str, str] = {
+    "Verbalized FC": "verbalized_fc",
+    "Raw logprob": "raw_logprob",
+    "DC-PMI": "dc_pmi",
+}
 FAMILY_LABELS: dict[str, str] = {
     "circle_conclusion": "Circle conclusion",
     "point_conclusion": "Point conclusion",
@@ -134,6 +265,28 @@ METRIC_LABELS: dict[str, str] = {
 }
 _OPTION_LETTERS = "abcde"
 
+# Exp-2 choice-distribution roles (src/20b_exp2_choice_distribution.py) and their
+# meaning colours: green = correct, red = the locking lure (the H1 bias), amber =
+# over-rejection error, grey = other distractor, hairline = parse failure.
+CHOICE_ROLE_LABELS: dict[str, str] = {
+    "correct": "Correct",
+    "locking_lure": "Locking lure",
+    "nota_reject": "NOTA / over-reject",
+    "other": "Other distractor",
+    "unanswered": "Unanswered",
+}
+CHOICE_ROLE_PLOT_ORDER: tuple[str, ...] = tuple(CHOICE_ROLE_LABELS.values())
+ITEM_CLASS_LABELS: dict[str, str] = {
+    "invalid_locking": "Invalid · locking (10)",
+    "invalid_nonlocking": "Invalid · non-locking (8)",
+    "valid": "Valid (18)",
+}
+ITEM_CLASS_ORDER: tuple[str, ...] = (
+    "invalid_locking",
+    "invalid_nonlocking",
+    "valid",
+)
+
 
 def _public_mode() -> bool:
     """
@@ -144,11 +297,13 @@ def _public_mode() -> bool:
     robust to module-import order and unit-testable via ``monkeypatch.setenv``.
     The dedicated entry point ``scripts/dashboard_public.py`` sets the variable.
 
-    In public mode ``main()`` renders five tabs — Overview, Model Overview
-    (Exp 2), Statistical Results, Raw Inspector and Vision (Exp 4) — with every
-    result-folder choice pinned to the canonical sources (``DEFAULT_SOURCE`` for
-    Phase 1, ``VISION_CANONICAL_SOURCE`` for Exp 4) and the parse-labelling
-    write paths removed (Parse Audit tab and the vision labelling sub-tab).
+    In public mode ``main()`` renders six tabs — Overview, Model Overview
+    (Exp 2), Choice dist. (Exp 2), Statistical Results, Raw Inspector and Vision
+    (Exp 4) — with the free-form result-folder picker replaced by the Panel
+    toggle (``PANEL_SOURCES``: one pinned bucket at a time, never pooled), Exp 4
+    pinned to ``VISION_CANONICAL_SOURCE``, Statistical Results pinned to
+    ``DEFAULT_SOURCE`` regardless of the panel, and the parse-labelling write
+    paths removed (Parse Audit tab and the vision labelling sub-tab).
     """
     return os.environ.get("DASHBOARD_PUBLIC", "").strip().lower() in (
         "1",
@@ -163,11 +318,11 @@ def _public_mode() -> bool:
 # blue accent, and Apple "system" greens/reds/ambers reserved for *meaning*
 # (correctness, parse status). No decorative colour, no emoji.
 
-INK = "#1d1d1f"        # primary text — near-black
-MUTED = "#6e6e73"      # secondary text
-HAIRLINE = "#d2d2d7"   # 1px borders
-SURFACE = "#f5f5f7"    # light grey panels
-ACCENT = "#0071e3"     # the one accent (Apple blue)
+INK = "#1d1d1f"  # primary text — near-black
+MUTED = "#6e6e73"  # secondary text
+HAIRLINE = "#d2d2d7"  # 1px borders
+SURFACE = "#f5f5f7"  # light grey panels
+ACCENT = "#0071e3"  # the one accent (Apple blue)
 SYS_GREEN = "#34c759"
 SYS_RED = "#ff3b30"
 SYS_AMBER = "#ff9f0a"
@@ -175,7 +330,15 @@ SYS_PURPLE = "#5e5ce6"
 SYS_GRAY = "#8e8e93"
 
 # Calm categorical sequence for grouped charts.
-APPLE_SEQUENCE = [ACCENT, SYS_GREEN, SYS_AMBER, SYS_PURPLE, "#30b0c7", SYS_RED, SYS_GRAY]
+APPLE_SEQUENCE = [
+    ACCENT,
+    SYS_GREEN,
+    SYS_AMBER,
+    SYS_PURPLE,
+    "#30b0c7",
+    SYS_RED,
+    SYS_GRAY,
+]
 
 _FONT_STACK = (
     "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', "
@@ -247,9 +410,7 @@ def _inject_theme_css() -> None:
     )
 
 
-def _style_fig(
-    fig: go.Figure, *, ygrid: bool = True, xgrid: bool = False
-) -> go.Figure:
+def _style_fig(fig: go.Figure, *, ygrid: bool = True, xgrid: bool = False) -> go.Figure:
     """Apply the clean chart template in place and return ``fig``."""
     fig.update_layout(
         font=dict(family=_FONT_STACK, color=INK, size=13),
@@ -261,12 +422,19 @@ def _style_fig(
     )
     grid = "#ececf0"
     fig.update_xaxes(
-        showgrid=xgrid, gridcolor=grid, zeroline=False,
-        linecolor=HAIRLINE, tickcolor=HAIRLINE, tickfont=dict(color=MUTED),
+        showgrid=xgrid,
+        gridcolor=grid,
+        zeroline=False,
+        linecolor=HAIRLINE,
+        tickcolor=HAIRLINE,
+        tickfont=dict(color=MUTED),
     )
     fig.update_yaxes(
-        showgrid=ygrid, gridcolor=grid, zeroline=False,
-        linecolor="rgba(0,0,0,0)", tickfont=dict(color=MUTED),
+        showgrid=ygrid,
+        gridcolor=grid,
+        zeroline=False,
+        linecolor="rgba(0,0,0,0)",
+        tickfont=dict(color=MUTED),
     )
     return fig
 
@@ -317,7 +485,9 @@ def _wilson_ci(n_correct: int, n_total: int, z: float = 1.96) -> tuple[float, fl
     p = n_correct / n_total
     denom = 1.0 + z * z / n_total
     center = (p + z * z / (2 * n_total)) / denom
-    margin = z * np.sqrt(p * (1 - p) / n_total + z * z / (4 * n_total * n_total)) / denom
+    margin = (
+        z * np.sqrt(p * (1 - p) / n_total + z * z / (4 * n_total * n_total)) / denom
+    )
     return float(max(0.0, center - margin)), float(min(1.0, center + margin))
 
 
@@ -380,7 +550,9 @@ def _render_problem(
         is_predicted = predicted_idx is not None and i == int(predicted_idx)
 
         if is_correct and is_predicted:
-            st.markdown(f":green[**({letter})** {conc}]  ·  :green[correct — model agreed]")
+            st.markdown(
+                f":green[**({letter})** {conc}]  ·  :green[correct — model agreed]"
+            )
         elif is_correct:
             st.markdown(f":green[**({letter})** {conc}]  ·  :gray[correct answer]")
         elif is_predicted:
@@ -416,12 +588,43 @@ SOURCES: dict[str, dict[str, Path]] = {
         "baseline": DATA_PROCESSED / "phase1_responses_cpu.csv",
         "labeled": DATA_PROCESSED / "phase1_responses_cpu_labeled.csv",
     },
+    # Hosted frontier tier (docs/methodology_decisions.md, 2026-07-15). Kept
+    # LAST on purpose: _resolve_source returns the FIRST source whose raw dir
+    # holds a model, so appending cannot change where an existing model
+    # resolves. Frontier models appear in no other bucket, so they fall through
+    # to here.
+    #
+    # Rows here are verbalized_fc ONLY (hosted chat APIs cannot score a supplied
+    # continuation, so regimes 2/3 are never emitted) and carry n_params_b=NaN
+    # (no published parameter count). Never pool with the local buckets: the
+    # source multiselect below defaults to the canonical bucket alone, and
+    # public mode pins to DEFAULT_SOURCE, so neither picks this up implicitly.
+    "raw-frontier": {
+        "dir": RESULTS_RAW_FRONTIER,
+        "baseline": RESPONSES_FRONTIER,
+        "labeled": RESPONSES_FRONTIER_LABELED,
+    },
 }
 DEFAULT_SOURCE = "raw-tok1024"
+FRONTIER_SOURCE = "raw-frontier"
 # Exp 4 vision runs live under ``results/raw`` (768 px, the canonical vision
 # bucket per docs/methodology_decisions.md) — NOT under raw-tok1024, which
 # holds Phase-1 text runs only. Public mode pins vision views to this source.
 VISION_CANONICAL_SOURCE = "raw"
+
+# Public mode never exposes the free-form folder multiselect. It offers exactly
+# two *panels*, each pinned to one bucket, and shows one at a time. The two are
+# not comparable and must never be pooled: frontier rows are verbalized-FC only
+# and carry n_params_b=NaN, so pooling would silently mix scoring regimes and
+# break every parameter-count covariate. A radio (single-select) enforces this
+# structurally — there is no widget state that yields both at once.
+# See docs/methodology_decisions.md (2026-07-16, decisions P1–P2).
+PANEL_LOCAL = "Local (open-weights)"
+PANEL_FRONTIER = "Frontier (hosted APIs)"
+PANEL_SOURCES: dict[str, str] = {
+    PANEL_LOCAL: DEFAULT_SOURCE,
+    PANEL_FRONTIER: FRONTIER_SOURCE,
+}
 
 
 def _source_dir(source: str) -> Path:
@@ -472,7 +675,9 @@ def _load_responses() -> pd.DataFrame:
     # CSV may store booleans as strings or native bool; normalise both.
     for col in ("correct_bool", "is_locking"):
         if col in df.columns:
-            df[col] = df[col].map({True: True, False: False, "True": True, "False": False})
+            df[col] = df[col].map(
+                {True: True, False: False, "True": True, "False": False}
+            )
     return df
 
 
@@ -556,6 +761,69 @@ def _load_glm_table() -> pd.DataFrame:
     return _load_table("table01_phase1_glm_coefficients.csv")
 
 
+# The frontier tier gets its own pair of choice-distribution artifacts rather
+# than a `source` column inside the local pair: `table34`'s existing `source`
+# column already means the *model id* (or "human"), not the result folder, so
+# reusing it would collide. Written by `src/20b_exp2_choice_distribution.py
+# --input data/processed/phase1_responses_frontier.csv`, following the
+# `table21_..._frontier_*` precedent.
+EXP2_CHOICE_TABLES: dict[str, tuple[str, str]] = {
+    DEFAULT_SOURCE: (
+        "table34_exp2_choice_distribution.csv",
+        "exp2_choice_per_item.csv",
+    ),
+    FRONTIER_SOURCE: (
+        "table34_exp2_choice_distribution_frontier.csv",
+        "exp2_choice_per_item_frontier.csv",
+    ),
+}
+
+
+@st.cache_data
+def _load_exp2_choice_categories(source: str = DEFAULT_SOURCE) -> pd.DataFrame:
+    """
+    Category-share table for the Exp-2 choice-distribution tab (bars source).
+
+    Parameters
+    ----------
+    source : str
+        Result-folder key; must be in ``EXP2_CHOICE_TABLES``.
+
+    Returns
+    -------
+    pd.DataFrame
+        Empty when the table has not been generated yet.
+    """
+    if source not in EXP2_CHOICE_TABLES:
+        raise ValueError(
+            f"source must be one of {sorted(EXP2_CHOICE_TABLES)}, got {source!r}"
+        )
+    return _load_table(EXP2_CHOICE_TABLES[source][0])
+
+
+@st.cache_data
+def _load_exp2_choice_per_item(source: str = DEFAULT_SOURCE) -> pd.DataFrame:
+    """
+    Per-item option-share table for the Exp-2 choice tab (heatmap source).
+
+    Parameters
+    ----------
+    source : str
+        Result-folder key; must be in ``EXP2_CHOICE_TABLES``.
+
+    Returns
+    -------
+    pd.DataFrame
+        Empty when the table has not been generated yet.
+    """
+    if source not in EXP2_CHOICE_TABLES:
+        raise ValueError(
+            f"source must be one of {sorted(EXP2_CHOICE_TABLES)}, got {source!r}"
+        )
+    path = DATA_PROCESSED / EXP2_CHOICE_TABLES[source][1]
+    return pd.read_csv(path, encoding="utf-8") if path.exists() else pd.DataFrame()
+
+
 def _jsonl_to_df(path: Path) -> pd.DataFrame:
     if not path.exists():
         return pd.DataFrame()
@@ -604,7 +872,9 @@ def _dedupe_generations(gens: pd.DataFrame) -> pd.DataFrame:
 
 @st.cache_data
 def _load_generations(model_id: str, source: str = DEFAULT_SOURCE) -> pd.DataFrame:
-    raw = _jsonl_to_df(_source_dir(source) / _model_slug(model_id) / "generations.jsonl")
+    raw = _jsonl_to_df(
+        _source_dir(source) / _model_slug(model_id) / "generations.jsonl"
+    )
     return _dedupe_generations(raw)
 
 
@@ -766,8 +1036,14 @@ def _load_labels() -> pd.DataFrame:
     if not LABELS_PATH.exists():
         return pd.DataFrame(
             columns=[
-                *LABEL_KEY, "parsed_letter", "status", "label",
-                "human_answer", "note", "gen_text_sha256", "timestamp_utc",
+                *LABEL_KEY,
+                "parsed_letter",
+                "status",
+                "label",
+                "human_answer",
+                "note",
+                "gen_text_sha256",
+                "timestamp_utc",
             ]
         )
     return pd.read_csv(LABELS_PATH, encoding="utf-8")
@@ -1040,7 +1316,11 @@ def _render_cross_regime_note(
         idx = sub.iloc[0].get("predicted_index")
         return _OPTION_LETTERS[int(idx)] if pd.notna(idx) else None
 
-    verb, raw, dcpmi = _letter("verbalized_fc"), _letter("raw_logprob"), _letter("dc_pmi")
+    verb, raw, dcpmi = (
+        _letter("verbalized_fc"),
+        _letter("raw_logprob"),
+        _letter("dc_pmi"),
+    )
     if raw is None and dcpmi is None:
         return
 
@@ -1145,91 +1425,429 @@ def _build_audit_frame(
     return pd.DataFrame(rows)
 
 
+# ─── shared: cascading filter widgets ─────────────────────────────────────────
+
+
+def _reconcile_selection(
+    current: list[str], options: list[str], prev_pool: list[str]
+) -> list[str]:
+    """
+    New multiselect value after its option pool changed.
+
+    Keeps selections that are still in ``options`` and auto-adds options that
+    just entered the pool (a parent filter was loosened), preserving pool order.
+    A selection the user removed by hand while the option stayed available is
+    therefore respected; an option that vanished and returned is re-selected.
+    """
+    appeared = [opt for opt in options if opt not in prev_pool]
+    kept = [opt for opt in current if opt in options]
+    return kept + appeared
+
+
+def _cascade_multiselect(
+    label: str,
+    options: list[str],
+    key: str,
+    *,
+    format_func=None,
+    help: str | None = None,
+) -> list[str]:
+    """
+    A multiselect whose option pool can shrink or grow when a parent filter
+    changes, kept in a valid state each rerun.
+
+    Selections that leave the pool are dropped; options that newly enter the
+    pool (e.g. a family is re-added upstream) are auto-selected, so a child
+    filter always reflects the full parent scope unless the user narrows it by
+    hand. On the first render the widget defaults to all options.
+    """
+    options = list(options)
+    pool_key = f"{key}__pool"
+    extra: dict = {}
+    if format_func is not None:
+        extra["format_func"] = format_func
+    if help is not None:
+        extra["help"] = help
+    if key not in st.session_state:
+        st.session_state[pool_key] = options
+        return st.multiselect(label, options, default=options, key=key, **extra)
+    prev_pool = st.session_state.get(pool_key, options)
+    st.session_state[key] = _reconcile_selection(
+        st.session_state[key], options, prev_pool
+    )
+    st.session_state[pool_key] = options
+    return st.multiselect(label, options, key=key, **extra)
+
+
+def _cascade_filter(
+    frame: pd.DataFrame,
+    column: str,
+    label: str,
+    key: str,
+    *,
+    format_func=None,
+) -> pd.DataFrame:
+    """
+    Render a cascading multiselect over the values still present in ``frame``
+    and return ``frame`` narrowed to the selection.
+
+    Parameters
+    ----------
+    frame : pd.DataFrame
+        Rows surviving every filter above this one in the cascade. Its distinct
+        values in ``column`` are the options offered, so upstream choices shrink
+        this widget's menu.
+    column : str
+        Column of ``frame`` to filter on. Must exist.
+    label, key : str
+        Widget label and its (unique) ``st.session_state`` key.
+    format_func : callable, optional
+        Maps a raw value to its display label.
+
+    Returns
+    -------
+    pd.DataFrame
+        ``frame`` restricted to the selected values. Rows whose ``column`` is
+        NaN are dropped, matching the ``isin`` semantics of the original
+        non-cascading filters.
+    """
+    options = sorted(frame[column].dropna().unique())
+    selected = _cascade_multiselect(label, options, key, format_func=format_func)
+    return frame[frame[column].isin(selected)]
+
+
 # ─── sidebar ──────────────────────────────────────────────────────────────────
 
 
-def _sidebar_filters(responses: pd.DataFrame) -> pd.DataFrame:
-    """Render sidebar filters and return the filtered response DataFrame."""
-    st.sidebar.title("Filters")
+def _cot_radio(present: Iterable[str], key: str, label: str = "CoT condition") -> str:
+    """
+    Radio over whichever rungs of the reasoning ladder the data actually holds.
 
-    has_source = "source" in responses.columns
-    all_sources = (
-        sorted(responses["source"].dropna().unique()) if has_source else []
+    Offering the levels that are present (rather than a hardcoded No-CoT / CoT
+    pair) is what keeps single-rung models visible: R1-Distill always emits a
+    ``<think>`` block and so has no ``no_cot`` cell at all, and a hardcoded pair
+    would drop it from the view without saying so. Renders no widget when only
+    one rung exists, since a one-option radio is a label, not a choice.
+
+    Parameters
+    ----------
+    present : Iterable[str]
+        The ``cot_condition`` values available in the current selection.
+    key : str
+        Streamlit widget key (must be unique across tabs).
+    label : str
+        Widget label.
+
+    Returns
+    -------
+    str
+        The selected rung. Defaults to the first level of ``COT_ORDER`` that is
+        present, i.e. ``no_cot`` whenever it exists — the pre-existing default.
+    """
+    levels = [c for c in COT_ORDER if c in set(present)]
+    if not levels:
+        return COT_ORDER[0]
+    if len(levels) == 1:
+        return levels[0]
+    return st.radio(
+        label,
+        levels,
+        horizontal=True,
+        key=key,
+        format_func=lambda c: COT_LABELS.get(c, c),
     )
-    if _public_mode():
-        # Supervisors get the canonical bucket only — no folder choice. Falls
-        # back to whatever exists so a deployment that ships a single source
-        # (the intended setup) and a local preview both behave.
-        sel_sources = (
-            [DEFAULT_SOURCE] if DEFAULT_SOURCE in all_sources else all_sources
+
+
+def _regime_radio(source: str, key: str, label: str = "Scoring regime") -> str:
+    """
+    Scoring-regime selector, defaulting to the mode the source can actually
+    serve.
+
+    The frontier tier is verbalized-FC only, so we default it to that explicit
+    label rather than to "Native (per model type)": the two coincide there (every
+    hosted model is instruct-tuned), but "Native" advertises a per-model branch
+    that never happens and invites the reader to think a base-model comparison is
+    in view. The other two options stay *selectable* — hiding them would hide
+    that the frontier tier cannot support the project's other two regimes, which
+    is itself a result. Selecting one yields an explicit note (see
+    ``_regime_empty_note``) rather than a bare empty table.
+
+    The widget key is scoped by ``source`` so each panel keeps its own selection:
+    without this, switching panels would carry a stale regime across and
+    Streamlit would ignore the new default (a keyed widget's ``index`` is only
+    read on first render). Per docs/methodology_decisions.md (2026-07-16, P4).
+
+    Parameters
+    ----------
+    source : str
+        Result-folder key of the panel being rendered.
+    key : str
+        Streamlit widget key *prefix*; the source is appended.
+    label : str
+        Widget label.
+
+    Returns
+    -------
+    str
+        One of ``REGIME_MODES``.
+    """
+    default = "Verbalized FC" if source == FRONTIER_SOURCE else REGIME_MODE_NATIVE
+    return st.radio(
+        label,
+        list(REGIME_MODES),
+        index=REGIME_MODES.index(default),
+        horizontal=True,
+        key=f"{key}_{source}",
+        help=(
+            "Native = verbalized free-choice for instruct/chat models, raw "
+            "log-prob for base models (the project's headline read-out). The "
+            "other options force a single regime across all models. Hosted "
+            "frontier models expose verbalized free choice only."
+        ),
+    )
+
+
+def _regime_empty_note(source: str, regime_mode: str) -> str | None:
+    """
+    Explain an empty regime slice the source can never fill, or ``None`` when
+    the emptiness has no structural explanation (and so is worth investigating
+    rather than papering over).
+
+    Parameters
+    ----------
+    source : str
+        Result-folder key of the panel being rendered.
+    regime_mode : str
+        The selected member of ``REGIME_MODES``.
+
+    Returns
+    -------
+    str | None
+        Markdown for ``st.info``.
+    """
+    if source == FRONTIER_SOURCE and regime_mode in ("Raw logprob", "DC-PMI"):
+        return (
+            f"The frontier tier has no **{regime_mode}** rows, and cannot have "
+            "any: both regimes score a *supplied* continuation, which hosted "
+            "chat APIs do not expose (they return log-probs only over tokens "
+            "they themselves generated). Verbalized free choice is the only "
+            "read-out available here — this is a property of the APIs, not a "
+            "gap in the run. See docs/methodology_decisions.md (2026-07-15)."
         )
+    return None
+
+
+def _frontier_caption(source: str) -> None:
+    """
+    Render the caveats that any frontier read-out has to carry with it, or
+    nothing at all for the local panels.
+
+    Three claims a reader would otherwise make for us, and shouldn't:
+
+    1. The no-CoT arm is *prompt-defined*, not enforced. We ask for the answer
+       without reasoning; we cannot stop a hosted model from reasoning before it
+       answers. This is intention-to-treat — the manipulation is the prompt.
+    2. Gemini's ``full`` variant runs at *minimal* thinking, which is the floor
+       the API allows, not "thinking disabled". Calling it a no-reasoning cell
+       would overclaim.
+    3. Frontier rows are verbalized-FC only, so a cross-panel comparison against
+       the Local panel's *Native* default is confounded by scoring regime (base
+       models there are read out by raw log-prob). The caption has to say how to
+       get a single-factor contrast, not merely that one is unavailable —
+       required by decision P4.
+
+    Parameters
+    ----------
+    source : str
+        Result-folder key of the panel being rendered.
+    """
+    if source != FRONTIER_SOURCE:
+        return
+    st.caption(
+        "**Hosted frontier tier.** The no-CoT arm is defined by the *prompt* "
+        "(we ask for an answer without reasoning); it is not enforced, and a "
+        "hosted model may reason internally regardless — read these as "
+        "intention-to-treat. Gemini's no-CoT cell runs at the API's *minimal* "
+        "thinking floor, which is not the same as thinking disabled. Scores "
+        "here are verbalized free choice only, with no published parameter "
+        "counts. **Comparing across panels:** set the Local panel's regime to "
+        "*Verbalized FC* first — at its *Native* default, base models are read "
+        "out by raw log-prob and any difference you see is confounded by "
+        "scoring regime rather than by tier."
+    )
+
+
+def _available_panels(responses: pd.DataFrame) -> list[str]:
+    """
+    The public-mode panels that ``responses`` can actually populate, in
+    ``PANEL_SOURCES`` order.
+
+    Empty when neither panel's bucket is present (a deployment shipping some
+    other folder); callers fall back rather than render an empty panel.
+
+    Parameters
+    ----------
+    responses : pd.DataFrame
+        Combined response table; needs a ``source`` column to discriminate.
+
+    Returns
+    -------
+    list[str]
+        Panel labels (keys of ``PANEL_SOURCES``) with at least one row.
+    """
+    if "source" not in responses.columns:
+        return []
+    present = set(responses["source"].dropna().unique())
+    return [panel for panel, src in PANEL_SOURCES.items() if src in present]
+
+
+def _panel_source(responses: pd.DataFrame) -> str:
+    """
+    Resolve the result folder the public-mode Panel toggle currently selects.
+
+    Reads the radio's session state rather than re-rendering it, so ``main()``
+    can re-apply the same pin to the tabs that bypass the sidebar cascade
+    (Raw Inspector, Choice dist.) without creating a duplicate widget key.
+
+    Parameters
+    ----------
+    responses : pd.DataFrame
+        Combined, unfiltered response table.
+
+    Returns
+    -------
+    str
+        A key of ``SOURCES``. Falls back to ``DEFAULT_SOURCE`` when the toggle
+        never rendered (single-panel deployment) or holds a stale panel.
+    """
+    panels = _available_panels(responses)
+    if not panels:
+        return DEFAULT_SOURCE
+    chosen = st.session_state.get("sidebar_panel")
+    if chosen not in panels:
+        chosen = panels[0]
+    return PANEL_SOURCES[chosen]
+
+
+def _sidebar_source_filter(responses: pd.DataFrame) -> pd.DataFrame:
+    """
+    Narrow ``responses`` to the selected result folder(s) — the root of the
+    sidebar cascade, and so the only filter whose options never shrink.
+
+    Returns ``responses`` untouched when the table carries no ``source`` column.
+    """
+    if "source" not in responses.columns:
+        return responses
+
+    all_sources = sorted(responses["source"].dropna().unique())
+    # Default to the canonical bucket only: mixing buckets duplicates every
+    # (model, item) pair and would let the parse-audit queue serve the
+    # 256-token twin of a generation for labelling.
+    default_sources = [DEFAULT_SOURCE] if DEFAULT_SOURCE in all_sources else all_sources
+
+    if _public_mode():
+        # Supervisors get no folder choice — they get the Panel toggle, which
+        # pins each option to one bucket and shows one at a time (never pooled;
+        # see PANEL_SOURCES). Falls back to whatever exists so a deployment
+        # shipping a single source and a local preview both behave.
+        panels = _available_panels(responses)
+        if not panels:
+            sel_sources = default_sources
+        else:
+            if len(panels) > 1:
+                st.sidebar.markdown("##### Panel")
+                st.sidebar.radio(
+                    "Model tier",
+                    panels,
+                    key="sidebar_panel",
+                    help="Local = open-weights runs at 1024 tokens (the "
+                    "canonical bucket, all three scoring regimes). Frontier = "
+                    "hosted APIs, which can only be scored by verbalized free "
+                    "choice and publish no parameter counts. Shown one at a "
+                    "time: the two tiers are not directly comparable.",
+                )
+            sel_sources = [_panel_source(responses)]
     elif len(all_sources) > 1:
         st.sidebar.markdown("##### Result source")
-        # Default to the canonical bucket only: mixing buckets duplicates every
-        # (model, item) pair and would let the parse-audit queue serve the
-        # 256-token twin of a generation for labelling.
-        default_sources = (
-            [DEFAULT_SOURCE] if DEFAULT_SOURCE in all_sources else all_sources
-        )
         sel_sources = st.sidebar.multiselect(
             "Source (folder)",
             all_sources,
             default=default_sources,
+            key="sidebar_source",
             help="raw-tok1024 (canonical 1024-token runs) vs raw (256-token "
-            "robustness runs) vs raw-cpu (earlier CPU runs).",
+            "robustness runs) vs raw-cpu (earlier CPU runs) vs raw-frontier "
+            "(hosted frontier tier: verbalized-FC only, no parameter counts — "
+            "do not pool with the local buckets).",
         )
     else:
         sel_sources = all_sources
 
-    st.sidebar.markdown("##### Model & regime")
-    all_models = sorted(responses["model_id"].dropna().unique())
-    sel_models = st.sidebar.multiselect(
-        "Model", all_models, default=all_models, format_func=_short_model
-    )
-    all_regimes = sorted(responses["regime"].dropna().unique())
-    sel_regimes = st.sidebar.multiselect(
-        "Regime",
-        all_regimes,
-        default=all_regimes,
-        format_func=lambda r: REGIME_LABELS.get(r, r),
-    )
-    all_cot = sorted(responses["cot_condition"].dropna().unique())
-    sel_cot = st.sidebar.multiselect(
-        "CoT condition",
-        all_cot,
-        default=all_cot,
-        format_func=lambda c: COT_LABELS.get(c, c),
-    )
+    return responses[responses["source"].isin(sel_sources)]
 
-    st.sidebar.markdown("##### Item properties")
-    all_families = sorted(responses["inference_family"].dropna().unique())
-    sel_families = st.sidebar.multiselect(
-        "Inference family",
-        all_families,
-        default=all_families,
-        format_func=lambda f: FAMILY_LABELS.get(f, f),
-    )
-    all_validity = sorted(responses["validity"].dropna().unique())
-    sel_validity = st.sidebar.multiselect("Validity", all_validity, default=all_validity)
-    locking = st.sidebar.radio(
-        "Locking config", ["All", "Locking only", "Non-locking only"]
-    )
 
-    mask = (
-        responses["model_id"].isin(sel_models)
-        & responses["regime"].isin(sel_regimes)
-        & responses["cot_condition"].isin(sel_cot)
-        & responses["inference_family"].isin(sel_families)
-        & responses["validity"].isin(sel_validity)
-    )
-    if has_source:
-        mask &= responses["source"].isin(sel_sources)
+def _sidebar_filters(responses: pd.DataFrame) -> pd.DataFrame:
+    """
+    Render the sidebar filters and return the filtered response DataFrame.
+
+    The filters cascade top-down: each one only offers values that survive the
+    filters above it, so choosing a result folder shrinks the Model pool,
+    choosing models shrinks the Regime / CoT pools, and so on. This keeps the
+    sidebar from proposing combinations that can only return an empty table
+    (e.g. a DC-PMI regime that exists in ``raw-tok1024`` but not in
+    ``raw-frontier``). Loosening an upstream filter re-selects the options that
+    return, so widening the scope never silently leaves a child filter narrow.
+    """
+    st.sidebar.title("Filters")
+    frame = _sidebar_source_filter(responses)
+
+    with st.sidebar:
+        st.caption("Each filter offers only what the filters above it leave.")
+
+        st.markdown("##### Model & regime")
+        frame = _cascade_filter(
+            frame, "model_id", "Model", "sidebar_model", format_func=_short_model
+        )
+        frame = _cascade_filter(
+            frame,
+            "regime",
+            "Regime",
+            "sidebar_regime",
+            format_func=lambda r: REGIME_LABELS.get(r, r),
+        )
+        frame = _cascade_filter(
+            frame,
+            "cot_condition",
+            "CoT condition",
+            "sidebar_cot",
+            format_func=lambda c: COT_LABELS.get(c, c),
+        )
+
+        st.markdown("##### Item properties")
+        frame = _cascade_filter(
+            frame,
+            "inference_family",
+            "Inference family",
+            "sidebar_family",
+            format_func=lambda f: FAMILY_LABELS.get(f, f),
+        )
+        frame = _cascade_filter(frame, "validity", "Validity", "sidebar_validity")
+        locking = st.radio(
+            "Locking config",
+            ["All", "Locking only", "Non-locking only"],
+            key="sidebar_locking",
+        )
+
+    # The loader normalises is_locking to True/False/NaN, so the column stays
+    # object dtype. `.eq(True)` maps NaN to False and yields bool dtype in one
+    # step, without the object→bool downcast that pandas has deprecated inside
+    # fillna (an `.infer_objects()` afterwards cannot help: fillna warns first).
+    is_locking = frame["is_locking"].eq(True)
     if locking == "Locking only":
-        mask &= responses["is_locking"].fillna(False).astype(bool)
+        frame = frame[is_locking]
     elif locking == "Non-locking only":
-        mask &= ~responses["is_locking"].fillna(False).astype(bool)
+        frame = frame[~is_locking]
 
-    return responses[mask].copy()
+    return frame.copy()
 
 
 # ─── Tab 1: Overview ──────────────────────────────────────────────────────────
@@ -1266,8 +1884,8 @@ def _tab_model_overview(df: pd.DataFrame, stimuli: pd.DataFrame) -> None:
     one row per LLM, with a regime toggle and two grouping plots.
 
     Backed by ``compute_exp2_overview`` in ``src/20_exp2_model_overview.py`` so
-    the dashboard and the CSV table (``table19_exp2_model_overview.csv``) are
-    guaranteed to agree.
+    the dashboard and the CSV table (``table21_exp2_model_overview.csv``, plus
+    the ``_frontier_<cot>`` variants) are guaranteed to agree.
     """
     if df.empty:
         st.info("No data matches the current filters.")
@@ -1283,51 +1901,36 @@ def _tab_model_overview(df: pd.DataFrame, stimuli: pd.DataFrame) -> None:
 
     work = df.copy()
     # One source at a time, else (model, regime) rows collide across runs.
-    if "source" in work.columns and work["source"].nunique() > 1:
-        sources = sorted(work["source"].unique())
-        chosen = st.radio(
-            "Source", sources, horizontal=True, key="exp2_overview_source"
-        )
-        work = work[work["source"] == chosen]
+    work_source = DEFAULT_SOURCE
+    if "source" in work.columns:
+        sources = sorted(work["source"].dropna().unique())
+        if len(sources) > 1:
+            work_source = st.radio(
+                "Source", sources, horizontal=True, key="exp2_overview_source"
+            )
+            work = work[work["source"] == work_source]
+        elif sources:
+            work_source = sources[0]
+    _frontier_caption(work_source)
 
-    cot_present = sorted(work.get("cot_condition", pd.Series(["no_cot"])).dropna().unique())
-    cot_choice = "no_cot"
-    if "cot" in cot_present and "no_cot" in cot_present:
-        cot_label = st.radio(
-            "CoT condition",
-            ["No CoT", "CoT"],
-            horizontal=True,
-            key="exp2_overview_cot",
-        )
-        cot_choice = "cot" if cot_label == "CoT" else "no_cot"
+    cot_present = work.get("cot_condition", pd.Series([COT_ORDER[0]])).dropna().unique()
+    cot_choice = _cot_radio(cot_present, key="exp2_overview_cot")
 
     overview = compute_exp2_overview(work, stimuli, cot_condition=cot_choice)
     if overview.empty:
         st.info("No Experiment-2 responses for the current selection.")
         return
 
-    regime_mode = st.radio(
-        "Scoring regime",
-        ["Native (per model type)", "Verbalized FC", "Raw logprob", "DC-PMI"],
-        horizontal=True,
-        key="exp2_overview_regime",
-        help=(
-            "Native = verbalized free-choice for instruct/chat models, raw "
-            "log-prob for base models (the project's headline read-out). The "
-            "other options force a single regime across all models."
-        ),
-    )
-    regime_map = {
-        "Verbalized FC": "verbalized_fc",
-        "Raw logprob": "raw_logprob",
-        "DC-PMI": "dc_pmi",
-    }
-    if regime_mode == "Native (per model type)":
+    regime_mode = _regime_radio(work_source, key="exp2_overview_regime")
+    if regime_mode == REGIME_MODE_NATIVE:
         view = overview[overview["is_native_regime"]].copy()
     else:
-        view = overview[overview["regime"] == regime_map[regime_mode]].copy()
+        view = overview[overview["regime"] == REGIME_MODE_MAP[regime_mode]].copy()
     if view.empty:
-        st.info(f"No rows for regime selection “{regime_mode}”.")
+        st.info(
+            _regime_empty_note(work_source, regime_mode)
+            or f"No rows for regime selection “{regime_mode}”."
+        )
         return
 
     view["model_short"] = view["model_id"].map(_short_model)
@@ -1338,12 +1941,9 @@ def _tab_model_overview(df: pd.DataFrame, stimuli: pd.DataFrame) -> None:
     disp = view[list(_EXP2_OVERVIEW_DISPLAY)].rename(columns=_EXP2_OVERVIEW_DISPLAY)
     pct_labels = [_EXP2_OVERVIEW_DISPLAY[c] for c in _EXP2_PCT_COLS]
     gap_label = _EXP2_OVERVIEW_DISPLAY["locking_accuracy_gap"]
-    styler = (
-        disp.style.format({c: "{:.0%}" for c in pct_labels} | {gap_label: "{:+.0%}"})
-        .background_gradient(
-            cmap="RdYlGn_r", subset=[gap_label], vmin=-1.0, vmax=1.0
-        )
-    )
+    styler = disp.style.format(
+        {c: "{:.0%}" for c in pct_labels} | {gap_label: "{:+.0%}"}
+    ).background_gradient(cmap="RdYlGn_r", subset=[gap_label], vmin=-1.0, vmax=1.0)
     st.dataframe(styler, hide_index=True, use_container_width=True)
 
     st.download_button(
@@ -1358,7 +1958,9 @@ def _tab_model_overview(df: pd.DataFrame, stimuli: pd.DataFrame) -> None:
     st.markdown("##### Locking-property bias per model")
     bars = view.dropna(subset=["locking_accuracy_gap"]).copy()
     bars["bias_dir"] = np.where(
-        bars["locking_accuracy_gap"] < 0, "Human-like (worse on locking)", "No bias / reverse"
+        bars["locking_accuracy_gap"] < 0,
+        "Human-like (worse on locking)",
+        "No bias / reverse",
     )
     fig_gap = px.bar(
         bars,
@@ -1412,13 +2014,285 @@ def _tab_model_overview(df: pd.DataFrame, stimuli: pd.DataFrame) -> None:
     st.plotly_chart(fig_sc, use_container_width=True)
 
 
+def _choice_role_colors() -> dict[str, str]:
+    """Meaning colours for the choice-distribution roles (built at call time so
+    the module-level palette constants are already defined)."""
+    return {
+        CHOICE_ROLE_LABELS["correct"]: SYS_GREEN,
+        CHOICE_ROLE_LABELS["locking_lure"]: SYS_RED,
+        CHOICE_ROLE_LABELS["nota_reject"]: SYS_AMBER,
+        CHOICE_ROLE_LABELS["other"]: SYS_GRAY,
+        CHOICE_ROLE_LABELS["unanswered"]: HAIRLINE,
+    }
+
+
+def _exp2_choice_regime_filter(models: pd.DataFrame, regime_mode: str) -> pd.DataFrame:
+    """Apply the tab's regime radio to the *model* rows (humans are added back
+    by the caller and never filtered by regime)."""
+    if regime_mode == REGIME_MODE_NATIVE:
+        return models[models["is_native_regime"] == True]  # noqa: E712
+    return models[models["regime"] == REGIME_MODE_MAP[regime_mode]]
+
+
+def _exp2_option_heatmap(
+    sub: pd.DataFrame, title: str, item_order: list[str]
+) -> go.Figure:
+    """Per-item option-share heatmap for one source (humans or a model).
+
+    Rows are the Exp-2 items (grouped by class), columns the option positions
+    a..e; the correct option is marked ✓ and the locking lure ★."""
+    share = sub.pivot_table(
+        index="item_id", columns="option_index", values="share"
+    ).reindex(item_order)
+    role = sub.pivot_table(
+        index="item_id", columns="option_index", values="role", aggfunc="first"
+    ).reindex(item_order)
+    cols = sorted(share.columns)
+    z = share[cols].to_numpy(dtype=float)
+    role_arr = role[cols].to_numpy()
+    marker = np.where(
+        role_arr == "correct", "✓", np.where(role_arr == "locking_lure", "★", "")
+    )
+    fig = go.Figure(
+        go.Heatmap(
+            z=z,
+            x=[f"({_OPTION_LETTERS[c]})" for c in cols],
+            y=item_order,
+            colorscale="Blues",
+            zmin=0.0,
+            zmax=1.0,
+            text=marker,
+            texttemplate="%{text}",
+            textfont=dict(size=11, color=INK),
+            hovertemplate="%{y}<br>option %{x}<br>share %{z:.0%}<extra></extra>",
+            colorbar=dict(title="share", tickformat=".0%"),
+        )
+    )
+    fig.update_layout(title=title, height=max(420, 16 * len(item_order)))
+    fig.update_yaxes(autorange="reversed", tickfont=dict(size=10))
+    return _style_fig(fig, ygrid=False)
+
+
+def _choice_tab_source(filtered: pd.DataFrame) -> str:
+    """
+    Which choice-distribution table pair the full-mode tab should read.
+
+    This tab is backed by precomputed tables rather than by ``responses``, so it
+    cannot follow the sidebar cascade row by row — it follows the *bucket*. Only
+    an unambiguous frontier-alone selection switches the pair; a pooled
+    multi-source selection falls back to the canonical pair, because these
+    tables have no folder dimension to pool over (``source`` there is the model
+    id) and silently showing the local pair under a pooled selection is the
+    conservative failure.
+
+    Parameters
+    ----------
+    filtered : pd.DataFrame
+        The sidebar-filtered response table (read for its ``source`` column
+        only).
+
+    Returns
+    -------
+    str
+        A key of ``EXP2_CHOICE_TABLES``.
+    """
+    if "source" not in filtered.columns:
+        return DEFAULT_SOURCE
+    sources = set(filtered["source"].dropna().unique())
+    return FRONTIER_SOURCE if sources == {FRONTIER_SOURCE} else DEFAULT_SOURCE
+
+
+def _tab_exp2_choice(source: str = DEFAULT_SOURCE) -> None:
+    """
+    Experiment-2 **choice distribution** for humans and every model: which of
+    the five options each source picked, grouped by the semantic role that is
+    comparable across items (correct / locking-lure / NOTA-reject / other /
+    unanswered), faceted by item class and filterable by regime, CoT, and the
+    curated model metadata (family / size / instruct-vs-base).
+
+    Backed by the committed tables from ``src/20b_exp2_choice_distribution.py``
+    (``table34_*`` for the bars, ``exp2_choice_per_item*`` for the heatmap), so
+    this renders identically in the local and the slim public deployment.
+
+    Parameters
+    ----------
+    source : str
+        Result-folder key selecting which table pair to read (see
+        ``EXP2_CHOICE_TABLES``). Public mode passes the Panel toggle's pin; the
+        human reference rows are identical in both pairs.
+    """
+    st.subheader("Experiment 2 — choice distribution")
+    st.caption(
+        "What each source *chose* among the five options (not just accuracy). "
+        "A large **red (locking-lure)** segment on the invalid-locking items is "
+        "the human-like bias direction (Hamami & Amalric, 2024): the locked "
+        "configuration lures the responder away from the correct “nothing "
+        "necessarily follows”. Humans are always shown as the reference."
+    )
+    _frontier_caption(source)
+
+    cat = _load_exp2_choice_categories(source)
+    per_item = _load_exp2_choice_per_item(source)
+    if cat.empty:
+        hint = "python -m src.20b_exp2_choice_distribution"
+        if source == FRONTIER_SOURCE:
+            hint += " --input data/processed/phase1_responses_frontier.csv"
+        st.info(
+            f"Choice-distribution tables for `{source}` not found. Run "
+            f"`{hint}` to generate them."
+        )
+        return
+
+    available = sorted(cat.loc[cat["source"] != "human", "source"].unique())
+
+    st.markdown("##### Filters")
+    selected = _model_subset_picker(available, key_prefix="exp2choice")
+
+    col_regime, col_cot = st.columns([3, 1])
+    with col_regime:
+        regime_mode = _regime_radio(source, key="exp2choice_regime")
+    with col_cot:
+        cot_key = _cot_radio(
+            cat.loc[cat["source"] != "human", "cot_condition"].unique(),
+            key="exp2choice_cot",
+            label="CoT",
+        )
+
+    if not selected:
+        st.info("Select at least one model above.")
+        return
+
+    models = cat[cat["source"].isin(selected) & (cat["cot_condition"] == cot_key)]
+    models = _exp2_choice_regime_filter(models, regime_mode)
+    if models.empty:
+        # Checked before the humans are concatenated in: the human reference is
+        # always present, so a `view.empty` test could never fire and the tab
+        # would render a lone Humans bar as if every model had simply been
+        # deselected.
+        st.info(
+            _regime_empty_note(source, regime_mode)
+            or "No model rows for the current filter selection."
+        )
+        return
+    humans = cat[cat["source"] == "human"]
+    view = pd.concat([humans, models], ignore_index=True)
+
+    # ── Headline: stacked category-share bars, one bar per source, per facet ──
+    view = view.copy()
+    view["role_label"] = view["role"].map(CHOICE_ROLE_LABELS)
+    view["class_label"] = view["item_class"].map(ITEM_CLASS_LABELS)
+    view["source_label"] = view["source"].map(
+        lambda s: "Humans" if s == "human" else _short_model(s)
+    )
+    # Order sources by locking-lure share on invalid-locking items (bias order),
+    # so the most human-like models sit next to the Humans reference bar.
+    lure = (
+        view[
+            (view["item_class"] == "invalid_locking") & (view["role"] == "locking_lure")
+        ]
+        .set_index("source")["share"]
+        .reindex(view["source"].unique())
+        .fillna(0.0)
+        .sort_values()
+    )
+    source_order = ["Humans" if s == "human" else _short_model(s) for s in lure.index]
+
+    fig = px.bar(
+        view,
+        x="share",
+        y="source_label",
+        color="role_label",
+        facet_col="class_label",
+        orientation="h",
+        color_discrete_map=_choice_role_colors(),
+        category_orders={
+            "role_label": list(CHOICE_ROLE_PLOT_ORDER),
+            "class_label": [ITEM_CLASS_LABELS[c] for c in ITEM_CLASS_ORDER],
+            "source_label": source_order,
+        },
+        labels={"share": "Choice share", "source_label": "", "role_label": "Choice"},
+        height=max(360, 22 * len(source_order)),
+    )
+    fig.update_layout(barmode="stack", legend_title_text="")
+    fig.update_xaxes(range=[0, 1], tickformat=".0%")
+    fig.for_each_annotation(lambda a: a.update(text=a.text.split("=")[-1]))
+    _style_fig(fig)
+    st.plotly_chart(fig, use_container_width=True)
+
+    st.download_button(
+        "Download choice-distribution CSV (current selection)",
+        data=view.drop(columns=["role_label", "class_label", "source_label"])
+        .to_csv(index=False)
+        .encode("utf-8"),
+        file_name=f"exp2_choice_distribution_{regime_mode}_{cot_key}.csv",
+        mime="text/csv",
+        key="exp2choice_download",
+    )
+
+    # ── Drill-down: per-item option heatmap, Humans vs one selected model ──
+    with st.expander("Per-item option heatmap (Humans vs one model)"):
+        if per_item.empty:
+            st.info("Per-item table not found; re-run the pipeline script.")
+            return
+        st.caption(
+            "Each cell is the share of choices on that item's option "
+            "(✓ = correct option, ★ = locking lure). Point-conclusion valid "
+            "items have four options, so column (e) is blank there."
+        )
+        model_pick = st.selectbox(
+            "Model",
+            selected,
+            format_func=_short_model,
+            key="exp2choice_heatmap_model",
+        )
+        item_meta = (
+            per_item[["item_id", "item_class"]]
+            .drop_duplicates()
+            .assign(
+                _rank=lambda d: d["item_class"].map(
+                    {c: i for i, c in enumerate(ITEM_CLASS_ORDER)}
+                )
+            )
+            .sort_values(["_rank", "item_id"])
+        )
+        item_order = item_meta["item_id"].tolist()
+
+        human_sub = per_item[per_item["source"] == "human"]
+        model_sub = per_item[
+            (per_item["source"] == model_pick) & (per_item["cot_condition"] == cot_key)
+        ]
+        if regime_mode != REGIME_MODE_NATIVE:
+            model_sub = model_sub[model_sub["regime"] == REGIME_MODE_MAP[regime_mode]]
+        else:
+            model_sub = model_sub[model_sub["is_native_regime"] == True]  # noqa: E712
+
+        col_h, col_m = st.columns(2)
+        with col_h:
+            st.plotly_chart(
+                _exp2_option_heatmap(human_sub, "Humans", item_order),
+                use_container_width=True,
+            )
+        with col_m:
+            if model_sub.empty:
+                st.info(f"No rows for {_short_model(model_pick)} under this filter.")
+            else:
+                st.plotly_chart(
+                    _exp2_option_heatmap(
+                        model_sub, _short_model(model_pick), item_order
+                    ),
+                    use_container_width=True,
+                )
+
+
 def _tab_overview(df: pd.DataFrame, human_agg: pd.DataFrame) -> None:
     if df.empty:
         st.info("No data matches the current filters.")
         return
 
     valid_rows = df.dropna(subset=["correct_bool"])
-    mean_acc = valid_rows["correct_bool"].mean() if not valid_rows.empty else float("nan")
+    mean_acc = (
+        valid_rows["correct_bool"].mean() if not valid_rows.empty else float("nan")
+    )
     fc_rows = df[df["regime"] == "verbalized_fc"]
     parse_rate = (
         fc_rows["predicted_index"].notna().mean() if not fc_rows.empty else float("nan")
@@ -1454,7 +2328,11 @@ def _tab_overview(df: pd.DataFrame, human_agg: pd.DataFrame) -> None:
         error_y="err_hi",
         error_y_minus="err_lo",
         text=acc["accuracy"].map(lambda v: f"{v:.0%}"),
-        labels={"model_short": "Model", "accuracy": "Accuracy", "group": "Regime · CoT"},
+        labels={
+            "model_short": "Model",
+            "accuracy": "Accuracy",
+            "group": "Regime · CoT",
+        },
         height=440,
         color_discrete_sequence=APPLE_SEQUENCE,
     )
@@ -1487,7 +2365,9 @@ def _tab_overview(df: pd.DataFrame, human_agg: pd.DataFrame) -> None:
     st.subheader("Accuracy by validity and inference family")
     acc2 = _accuracy_table(df, ["model_id", "validity", "inference_family"])
     acc2["model_short"] = acc2["model_id"].map(_short_model)
-    acc2["family_label"] = acc2["inference_family"].map(lambda f: FAMILY_LABELS.get(f, f))
+    acc2["family_label"] = acc2["inference_family"].map(
+        lambda f: FAMILY_LABELS.get(f, f)
+    )
     acc2["err_lo"] = acc2["accuracy"] - acc2["ci_lo"]
     acc2["err_hi"] = acc2["ci_hi"] - acc2["accuracy"]
 
@@ -1500,7 +2380,11 @@ def _tab_overview(df: pd.DataFrame, human_agg: pd.DataFrame) -> None:
         barmode="group",
         error_y="err_hi",
         error_y_minus="err_lo",
-        labels={"validity": "Validity", "accuracy": "Accuracy", "family_label": "Family"},
+        labels={
+            "validity": "Validity",
+            "accuracy": "Accuracy",
+            "family_label": "Family",
+        },
         height=380,
         color_discrete_map={
             "Circle conclusion": ACCENT,
@@ -1523,9 +2407,13 @@ def _tab_overview(df: pd.DataFrame, human_agg: pd.DataFrame) -> None:
             .reset_index()
         )
         fail_by_model["n_failed"] = fail_by_model["n_total"] - fail_by_model["n_parsed"]
-        fail_by_model["parse_rate"] = fail_by_model["n_parsed"] / fail_by_model["n_total"]
+        fail_by_model["parse_rate"] = (
+            fail_by_model["n_parsed"] / fail_by_model["n_total"]
+        )
         fail_by_model["Model"] = fail_by_model["model_id"].map(_short_model)
-        fail_by_model["Parse rate"] = fail_by_model["parse_rate"].map(lambda v: f"{v:.1%}")
+        fail_by_model["Parse rate"] = fail_by_model["parse_rate"].map(
+            lambda v: f"{v:.1%}"
+        )
         st.dataframe(
             fail_by_model[["Model", "n_total", "n_parsed", "n_failed", "Parse rate"]],
             hide_index=True,
@@ -1607,9 +2495,11 @@ def _tab_item_browser(df: pd.DataFrame, stimuli: pd.DataFrame) -> None:
     row = df.iloc[row_idx]  # original df — full model_id, all columns
     model_id = str(row["model_id"])
     item_id = str(row["item_id"])
-    source = str(row["source"]) if "source" in row.index and pd.notna(
-        row.get("source")
-    ) else DEFAULT_SOURCE
+    source = (
+        str(row["source"])
+        if "source" in row.index and pd.notna(row.get("source"))
+        else DEFAULT_SOURCE
+    )
 
     st.markdown("---")
 
@@ -1619,9 +2509,7 @@ def _tab_item_browser(df: pd.DataFrame, stimuli: pd.DataFrame) -> None:
         int(item_stim.iloc[0]["correct_answer_index"]) if not item_stim.empty else -1
     )
     correct_letter = (
-        _OPTION_LETTERS[correct_idx]
-        if 0 <= correct_idx < len(_OPTION_LETTERS)
-        else "?"
+        _OPTION_LETTERS[correct_idx] if 0 <= correct_idx < len(_OPTION_LETTERS) else "?"
     )
     pred_raw = row.get("predicted_letter", None)
     pred_letter = str(pred_raw) if pd.notna(pred_raw) else None
@@ -1655,7 +2543,9 @@ def _tab_item_browser(df: pd.DataFrame, stimuli: pd.DataFrame) -> None:
 
     with prob_col:
         with st.container(border=True):
-            fam = FAMILY_LABELS.get(str(row["inference_family"]), str(row["inference_family"]))
+            fam = FAMILY_LABELS.get(
+                str(row["inference_family"]), str(row["inference_family"])
+            )
             valid_tag = str(row["validity"]).capitalize()
             lock_tag = " · locking" if row.get("is_locking") else ""
             st.caption(f"{fam} · {valid_tag}{lock_tag}")
@@ -1669,7 +2559,9 @@ def _tab_item_browser(df: pd.DataFrame, stimuli: pd.DataFrame) -> None:
             st.markdown("**Response metadata**")
             st.markdown(f"- Problem: `{row.get('problem_number', '—')}`")
             st.markdown(
-                f"- Predicted: `({pred_letter})` " if pred_letter else "- Predicted: `(not parsed)`"
+                f"- Predicted: `({pred_letter})` "
+                if pred_letter
+                else "- Predicted: `(not parsed)`"
             )
             st.markdown(
                 f"- Correct: `({correct_letter})` "
@@ -1707,7 +2599,9 @@ def _tab_item_browser(df: pd.DataFrame, stimuli: pd.DataFrame) -> None:
                 gen_match = gens[gens["item_id"] == item_id]
 
             if gen_match.empty:
-                st.info(f"No generation record for item `{item_id}` / variant `{variant}`.")
+                st.info(
+                    f"No generation record for item `{item_id}` / variant `{variant}`."
+                )
             else:
                 gr = gen_match.iloc[0]
                 text = gr.get("generated_text", "") or ""
@@ -1759,8 +2653,12 @@ def _tab_item_browser(df: pd.DataFrame, stimuli: pd.DataFrame) -> None:
                 with lbl_col:
                     with st.container(border=True):
                         _render_label_widget(
-                            model_id, item_id, variant, trace,
-                            get_option_letters(n_conc), text,
+                            model_id,
+                            item_id,
+                            variant,
+                            trace,
+                            get_option_letters(n_conc),
+                            text,
                         )
     else:
         st.caption(
@@ -1878,9 +2776,7 @@ def _render_status_chart(audit: pd.DataFrame) -> None:
     # Disambiguate the same model run on both sources.
     if "source" in tmp.columns and tmp["source"].nunique() > 1:
         tmp["model_short"] = tmp["model_short"] + " · " + tmp["source"].astype(str)
-    counts = (
-        tmp.groupby(["model_short", "status"]).size().reset_index(name="n")
-    )
+    counts = tmp.groupby(["model_short", "status"]).size().reset_index(name="n")
     counts["Status"] = counts["status"].map(lambda s: PARSE_STATUS_LABELS.get(s, s))
     # Key by the same fallback as the Status column above, so a status present
     # in _STATUS_COLOR but (transiently) missing from PARSE_STATUS_LABELS — e.g.
@@ -2059,8 +2955,17 @@ def _render_triage(audit: pd.DataFrame, stimuli: pd.DataFrame) -> None:
     if "source" in disp.columns:
         disp["Source"] = disp["source"]
     cols = [
-        "Reviewed", "Source", "Model", "item_id", "variant", "Status",
-        "parsed_letter", "finish_reason", "correct", "drift", "text_tail",
+        "Reviewed",
+        "Source",
+        "Model",
+        "item_id",
+        "variant",
+        "Status",
+        "parsed_letter",
+        "finish_reason",
+        "correct",
+        "drift",
+        "text_tail",
     ]
     event = st.dataframe(
         disp[[c for c in cols if c in disp.columns]],
@@ -2075,11 +2980,15 @@ def _render_triage(audit: pd.DataFrame, stimuli: pd.DataFrame) -> None:
             ),
             "correct": st.column_config.CheckboxColumn("Correct"),
             "drift": st.column_config.CheckboxColumn("Drift"),
-            "text_tail": st.column_config.TextColumn("Text tail (last 160 chars)", width="large"),
+            "text_tail": st.column_config.TextColumn(
+                "Text tail (last 160 chars)", width="large"
+            ),
         },
     )
     if not event.selection.rows:
-        st.caption("Select a row to open the glass-box parse view and record a verdict.")
+        st.caption(
+            "Select a row to open the glass-box parse view and record a verdict."
+        )
         return
     sel = event.selection.rows[0]
     if sel >= len(sub):
@@ -2122,11 +3031,22 @@ def _render_audit_cross_regime(df: pd.DataFrame) -> None:
     disagree["Verbalized"] = disagree["verbalized_fc"].map(_letter)
     disagree["Raw logprob"] = disagree["raw_logprob"].map(_letter)
     disagree["DC-PMI"] = disagree["dc_pmi"].map(_letter)
-    st.markdown(f"**{len(disagree):,}** item(s) where the verbalized parse and "
-                "logprob choice disagree:")
+    st.markdown(
+        f"**{len(disagree):,}** item(s) where the verbalized parse and "
+        "logprob choice disagree:"
+    )
     show = [
-        c for c in ["Model", "item_id", "cot_condition", "inference_family",
-                    "validity", "Verbalized", "Raw logprob", "DC-PMI"]
+        c
+        for c in [
+            "Model",
+            "item_id",
+            "cot_condition",
+            "inference_family",
+            "validity",
+            "Verbalized",
+            "Raw logprob",
+            "DC-PMI",
+        ]
         if c in disagree.columns
     ]
     st.dataframe(disagree[show], hide_index=True, use_container_width=True)
@@ -2268,7 +3188,11 @@ def _rapid_fragment(stimuli: pd.DataFrame) -> None:
     allowed = get_option_letters(n_conc)
     trace = _reparse(text, n_conc, gr.get("finish_reason"))
     st.session_state["rr_current"] = (
-        model_id, item_id, variant, trace.status, trace.decision_letter,
+        model_id,
+        item_id,
+        variant,
+        trace.status,
+        trace.decision_letter,
         text_fingerprint(text),
     )
 
@@ -2302,34 +3226,54 @@ def _rapid_fragment(stimuli: pd.DataFrame) -> None:
     if trace.decision_letter is None:
         st.caption("Parser found no answer — pick the model's actual answer, or none.")
         cols[0].button(
-            "No final answer", on_click=_rr_record, args=("correct", "none"),
-            key=f"rr_na_{cursor}", use_container_width=True,
+            "No final answer",
+            on_click=_rr_record,
+            args=("correct", "none"),
+            key=f"rr_na_{cursor}",
+            use_container_width=True,
         )
         for j, letter in enumerate(allowed):
             cols[j + 1].button(
-                f"({letter})", on_click=_rr_record, args=("wrong", letter),
-                key=f"rr_miss_{letter}_{cursor}", use_container_width=True,
+                f"({letter})",
+                on_click=_rr_record,
+                args=("wrong", letter),
+                key=f"rr_miss_{letter}_{cursor}",
+                use_container_width=True,
             )
     else:
         d = trace.decision_letter
         st.caption(f"Parser committed to ({d}) — confirm, or pick the actual answer.")
         cols[0].button(
-            f"Correct ({d})", on_click=_rr_record, args=("correct", d),
-            key=f"rr_ok_{cursor}", type="primary", use_container_width=True,
+            f"Correct ({d})",
+            on_click=_rr_record,
+            args=("correct", d),
+            key=f"rr_ok_{cursor}",
+            type="primary",
+            use_container_width=True,
         )
         for j, letter in enumerate(allowed):
             cols[j + 1].button(
-                f"({letter})", on_click=_rr_record, args=("wrong", letter),
-                key=f"rr_wrong_{letter}_{cursor}", use_container_width=True,
+                f"({letter})",
+                on_click=_rr_record,
+                args=("wrong", letter),
+                key=f"rr_wrong_{letter}_{cursor}",
+                use_container_width=True,
             )
 
     nav1, nav2, _sp = st.columns([1, 1, 6])
     nav1.button(
-        "Back", on_click=_rr_nav, args=(-1,), key=f"rr_back_{cursor}",
-        disabled=cursor == 0, use_container_width=True,
+        "Back",
+        on_click=_rr_nav,
+        args=(-1,),
+        key=f"rr_back_{cursor}",
+        disabled=cursor == 0,
+        use_container_width=True,
     )
     nav2.button(
-        "Skip", on_click=_rr_nav, args=(1,), key=f"rr_skip_{cursor}",
+        "Skip",
+        on_click=_rr_nav,
+        args=(1,),
+        key=f"rr_skip_{cursor}",
         use_container_width=True,
     )
 
@@ -2356,7 +3300,10 @@ def _render_rapid_review(df: pd.DataFrame, stimuli: pd.DataFrame) -> None:
     )
     rebuild = c3.button("Rebuild queue", key="rr_rebuild")
     models = st.multiselect(
-        "Models", models_all, default=models_all, format_func=_short_model,
+        "Models",
+        models_all,
+        default=models_all,
+        format_func=_short_model,
         key="rr_models",
     )
     model_sources = _model_source_pairs(fc[fc["model_id"].isin(models)])
@@ -2506,8 +3453,15 @@ def _stats_glm_forest() -> None:
     show_cols = [
         c
         for c in [
-            "Model", "Regime", "term", "coef", "std_err", "z",
-            "p (sig)", "OR [95% CI]", "fit_status",
+            "Model",
+            "Regime",
+            "term",
+            "coef",
+            "std_err",
+            "z",
+            "p (sig)",
+            "OR [95% CI]",
+            "fit_status",
         ]
         if c in sub.columns
     ]
@@ -2541,7 +3495,8 @@ def _stats_glm_forest() -> None:
             "not effects."
         )
     terms_with_or = [
-        t for t in sub["term"].unique()
+        t
+        for t in sub["term"].unique()
         if sub[sub["term"] == t]["odds_ratio"].notna().any()
     ]
     if not terms_with_or:
@@ -2872,15 +3827,14 @@ def _stats_item_accuracy(
     # "no final answer" markers (they belong to the labelled run's blank cells).
     # Default to the canonical ``raw`` run, which is the one the parse-audit
     # labelling is done against.
-    has_source = (
-        "source" in responses.columns and responses["source"].nunique() > 1
-    )
+    has_source = "source" in responses.columns and responses["source"].nunique() > 1
     exps = sorted(human_item["experiment"].dropna().unique())
     if has_source:
         src_c, c1, c2, c3 = st.columns(4)
         sources = sorted(responses["source"].unique())
         source_sel = src_c.selectbox(
-            "Source", sources,
+            "Source",
+            sources,
             index=sources.index("raw") if "raw" in sources else 0,
             key="ia_src",
             help="Which evaluation run to show. The 'no final answer' markers "
@@ -2890,22 +3844,31 @@ def _stats_item_accuracy(
     else:
         c1, c2, c3 = st.columns(3)
     experiment = c1.selectbox(
-        "Human experiment", exps, format_func=lambda e: f"Experiment {int(e)}",
+        "Human experiment",
+        exps,
+        format_func=lambda e: f"Experiment {int(e)}",
         key="ia_exp",
         help="Phase 1 uses the Experiment-1 instructions; item_ids recur across "
         "experiments with different human accuracy.",
     )
     regime = c2.selectbox(
-        "Regime", sorted(responses["regime"].dropna().unique()),
-        format_func=lambda r: REGIME_LABELS.get(r, r), key="ia_reg",
+        "Regime",
+        sorted(responses["regime"].dropna().unique()),
+        format_func=lambda r: REGIME_LABELS.get(r, r),
+        key="ia_reg",
     )
     cot = c3.selectbox(
-        "CoT condition", sorted(responses["cot_condition"].dropna().unique()),
-        format_func=lambda c: COT_LABELS.get(c, c), key="ia_cot",
+        "CoT condition",
+        sorted(responses["cot_condition"].dropna().unique()),
+        format_func=lambda c: COT_LABELS.get(c, c),
+        key="ia_cot",
     )
     all_models = sorted(responses["model_id"].dropna().unique())
     models = st.multiselect(
-        "Models", all_models, default=all_models, format_func=_short_model,
+        "Models",
+        all_models,
+        default=all_models,
+        format_func=_short_model,
         key="ia_models",
     )
     if not models:
@@ -2969,16 +3932,22 @@ def _stats_h1_locking() -> None:
 
     c1, c2, c3 = st.columns(3)
     metric = c1.selectbox(
-        "Bias metric", sorted(t["metric"].dropna().unique()),
-        format_func=lambda m: METRIC_LABELS.get(m, m), key="h1_metric",
+        "Bias metric",
+        sorted(t["metric"].dropna().unique()),
+        format_func=lambda m: METRIC_LABELS.get(m, m),
+        key="h1_metric",
     )
     regime = c2.selectbox(
-        "Regime", sorted(t["regime"].dropna().unique()),
-        format_func=lambda r: REGIME_LABELS.get(r, r), key="h1_reg",
+        "Regime",
+        sorted(t["regime"].dropna().unique()),
+        format_func=lambda r: REGIME_LABELS.get(r, r),
+        key="h1_reg",
     )
     cot = c3.selectbox(
-        "CoT", sorted(t["cot_condition"].dropna().unique()),
-        format_func=lambda c: COT_LABELS.get(c, c), key="h1_cot",
+        "CoT",
+        sorted(t["cot_condition"].dropna().unique()),
+        format_func=lambda c: COT_LABELS.get(c, c),
+        key="h1_cot",
     )
     sub = t[
         (t["metric"] == metric) & (t["regime"] == regime) & (t["cot_condition"] == cot)
@@ -2992,26 +3961,43 @@ def _stats_h1_locking() -> None:
     sub["err_hi"] = sub["ci_upper"] - sub["rate"]
     sub["err_lo"] = sub["rate"] - sub["ci_lower"]
     fig = px.bar(
-        sub, x="Model", y="rate", color="Family", barmode="group",
-        error_y="err_hi", error_y_minus="err_lo",
+        sub,
+        x="Model",
+        y="rate",
+        color="Family",
+        barmode="group",
+        error_y="err_hi",
+        error_y_minus="err_lo",
         color_discrete_map={"Circle conclusion": ACCENT, "Point conclusion": SYS_AMBER},
-        labels={"rate": "Biased-commitment rate"}, height=400,
+        labels={"rate": "Biased-commitment rate"},
+        height=400,
         hover_data=["n_items", "n_biased", "p_value_greater"],
     )
     fig.update_yaxes(tickformat=".0%", range=[0, 1.05])
     for ch in sorted(sub["chance_rate"].dropna().unique()):
         fig.add_hline(
-            y=ch, line_dash="dot", line_color=MUTED,
-            annotation_text=f"chance = {ch:.0%}", annotation_font_size=10,
+            y=ch,
+            line_dash="dot",
+            line_color=MUTED,
+            annotation_text=f"chance = {ch:.0%}",
+            annotation_font_size=10,
         )
     _style_fig(fig)
     st.plotly_chart(fig, use_container_width=True)
 
     show = [
-        c for c in [
-            "Model", "Family", "n_items", "n_biased", "rate", "chance_rate",
-            "excess_over_chance", "p_value_greater",
-        ] if c in sub.columns
+        c
+        for c in [
+            "Model",
+            "Family",
+            "n_items",
+            "n_biased",
+            "rate",
+            "chance_rate",
+            "excess_over_chance",
+            "p_value_greater",
+        ]
+        if c in sub.columns
     ]
     st.dataframe(sub[show], hide_index=True, use_container_width=True)
     _validation_caveat(
@@ -3035,16 +4021,22 @@ def _stats_h2_cot() -> None:
 
     c1, c2, c3 = st.columns(3)
     metric = c1.selectbox(
-        "Bias metric", sorted(t["metric"].dropna().unique()),
-        format_func=lambda m: METRIC_LABELS.get(m, m), key="h2_metric",
+        "Bias metric",
+        sorted(t["metric"].dropna().unique()),
+        format_func=lambda m: METRIC_LABELS.get(m, m),
+        key="h2_metric",
     )
     regime = c2.selectbox(
-        "Regime", sorted(t["regime"].dropna().unique()),
-        format_func=lambda r: REGIME_LABELS.get(r, r), key="h2_reg",
+        "Regime",
+        sorted(t["regime"].dropna().unique()),
+        format_func=lambda r: REGIME_LABELS.get(r, r),
+        key="h2_reg",
     )
     fam = c3.selectbox(
-        "Family", sorted(t["inference_family"].dropna().unique()),
-        format_func=lambda f: FAMILY_LABELS.get(f, f), key="h2_fam",
+        "Family",
+        sorted(t["inference_family"].dropna().unique()),
+        format_func=lambda f: FAMILY_LABELS.get(f, f),
+        key="h2_fam",
     )
     sub = t[
         (t["metric"] == metric)
@@ -3057,16 +4049,23 @@ def _stats_h2_cot() -> None:
 
     sub["Model"] = sub["model_id"].map(_short_model)
     melt = sub.melt(
-        id_vars=["Model"], value_vars=["rate_no_cot", "rate_cot"],
-        var_name="Condition", value_name="rate",
+        id_vars=["Model"],
+        value_vars=["rate_no_cot", "rate_cot"],
+        var_name="Condition",
+        value_name="rate",
     )
     melt["Condition"] = melt["Condition"].map(
         {"rate_no_cot": "No CoT", "rate_cot": "CoT"}
     )
     fig = px.bar(
-        melt, x="Model", y="rate", color="Condition", barmode="group",
+        melt,
+        x="Model",
+        y="rate",
+        color="Condition",
+        barmode="group",
         color_discrete_map={"No CoT": SYS_GRAY, "CoT": ACCENT},
-        labels={"rate": "Biased-commitment rate"}, height=400,
+        labels={"rate": "Biased-commitment rate"},
+        height=400,
     )
     fig.update_yaxes(tickformat=".0%", range=[0, 1.05])
     _style_fig(fig)
@@ -3074,9 +4073,16 @@ def _stats_h2_cot() -> None:
 
     sub["McNemar p"] = sub["mcnemar_p_value"].map(lambda v: f"{v:.3g}")
     show = [
-        c for c in [
-            "Model", "n_paired", "rate_no_cot", "rate_cot", "rate_diff", "McNemar p",
-        ] if c in sub.columns
+        c
+        for c in [
+            "Model",
+            "n_paired",
+            "rate_no_cot",
+            "rate_cot",
+            "rate_diff",
+            "McNemar p",
+        ]
+        if c in sub.columns
     ]
     st.dataframe(sub[show], hide_index=True, use_container_width=True)
     _validation_caveat(
@@ -3092,7 +4098,12 @@ def _stats_h2_cot() -> None:
 def _tab_statistics(responses: pd.DataFrame, stimuli: pd.DataFrame) -> None:
     human_item = _load_human_per_item()
     t_glm, t_items, t_h1, t_h2 = st.tabs(
-        ["GLM & forest", "Item accuracy vs humans", "H1 · Locking bias", "H2 · CoT effect"]
+        [
+            "GLM & forest",
+            "Item accuracy vs humans",
+            "H1 · Locking bias",
+            "H2 · CoT effect",
+        ]
     )
     with t_glm:
         _stats_glm_forest()
@@ -3116,7 +4127,9 @@ def _tab_figures() -> None:
         return
 
     query = st.text_input("Filter by filename", placeholder="e.g.  locking  or  fig03")
-    shown = [f for f in all_figs if query.lower() in f.name.lower()] if query else all_figs
+    shown = (
+        [f for f in all_figs if query.lower() in f.name.lower()] if query else all_figs
+    )
 
     st.markdown(f"**{len(shown)} / {len(all_figs)} figure(s)**")
     cols = st.columns(2)
@@ -3136,15 +4149,19 @@ def _tab_raw(responses: pd.DataFrame) -> None:
     )
 
     has_source = "source" in responses.columns
-    all_sources = sorted(responses["source"].dropna().unique()) if has_source else [
-        DEFAULT_SOURCE
-    ]
+    all_sources = (
+        sorted(responses["source"].dropna().unique())
+        if has_source
+        else [DEFAULT_SOURCE]
+    )
 
     s_col, r_col, i_col = st.columns([1, 2, 2])
     sel_source = s_col.selectbox("Source", all_sources, key="ri_src")
     src_df = responses[responses["source"] == sel_source] if has_source else responses
     all_models = sorted(src_df["model_id"].dropna().unique())
-    sel_model = r_col.selectbox("Model", all_models, format_func=_short_model, key="ri_m")
+    sel_model = r_col.selectbox(
+        "Model", all_models, format_func=_short_model, key="ri_m"
+    )
     all_items = sorted(src_df["item_id"].dropna().unique())
     sel_item = i_col.selectbox("Item", all_items, key="ri_i")
 
@@ -3191,7 +4208,9 @@ def _tab_raw(responses: pd.DataFrame) -> None:
                         finish_reason = gr.get("finish_reason", None)
                         st.markdown(
                             "**Parsed answer:** "
-                            + _correctness_pill(parsed_letter, parsed_index, correct_index)
+                            + _correctness_pill(
+                                parsed_letter, parsed_index, correct_index
+                            )
                             + "&nbsp;&nbsp;·&nbsp;&nbsp;"
                             + f"**Finish reason:** `{finish_reason or '—'}`",
                             unsafe_allow_html=True,
@@ -3212,9 +4231,14 @@ def _tab_raw(responses: pd.DataFrame) -> None:
                         # ── metadata ──────────────────────────────────────
                         with st.expander("Metadata & sampling params", expanded=False):
                             meta_keys = [
-                                "model_id", "model_revision", "item_id",
-                                "problem_number", "inference_family", "validity",
-                                "sampling_params", "timestamp_utc",
+                                "model_id",
+                                "model_revision",
+                                "item_id",
+                                "problem_number",
+                                "inference_family",
+                                "validity",
+                                "sampling_params",
+                                "timestamp_utc",
                             ]
                             meta_rows = []
                             for k in meta_keys:
@@ -3224,7 +4248,9 @@ def _tab_raw(responses: pd.DataFrame) -> None:
                                 # Flatten sampling_params dict into individual rows
                                 if k == "sampling_params" and isinstance(v, dict):
                                     for pk, pv in v.items():
-                                        meta_rows.append({"Field": pk, "Value": str(pv)})
+                                        meta_rows.append(
+                                            {"Field": pk, "Value": str(pv)}
+                                        )
                                 else:
                                     meta_rows.append({"Field": k, "Value": str(v)})
                             if meta_rows:
@@ -3422,8 +4448,15 @@ def _visual_model_dirs_view() -> dict[str, list[str]]:
 
 
 @st.cache_data
-def _load_visual_generations(model_id: str, source: str = DEFAULT_SOURCE) -> pd.DataFrame:
-    path = _source_dir(source) / _model_slug(model_id) / "exp4_visual" / "generations.jsonl"
+def _load_visual_generations(
+    model_id: str, source: str = DEFAULT_SOURCE
+) -> pd.DataFrame:
+    path = (
+        _source_dir(source)
+        / _model_slug(model_id)
+        / "exp4_visual"
+        / "generations.jsonl"
+    )
     return _jsonl_to_df(path)
 
 
@@ -3451,8 +4484,14 @@ def _load_visual_labels() -> pd.DataFrame:
     if not VISUAL_LABELS_PATH.exists():
         return pd.DataFrame(
             columns=[
-                *VISUAL_LABEL_KEY, "parsed_letter", "status", "label",
-                "human_answer", "note", "gen_text_sha256", "timestamp_utc",
+                *VISUAL_LABEL_KEY,
+                "parsed_letter",
+                "status",
+                "label",
+                "human_answer",
+                "note",
+                "gen_text_sha256",
+                "timestamp_utc",
             ]
         )
     return pd.read_csv(VISUAL_LABELS_PATH, encoding="utf-8")
@@ -3499,9 +4538,11 @@ def _viz_accuracy_subtab(responses: pd.DataFrame) -> None:
         "(`table10`, computed by `14c`) are shown below when present."
     )
     regime = st.selectbox(
-        "Regime", VISUAL_REGIME_ORDER,
+        "Regime",
+        VISUAL_REGIME_ORDER,
         index=VISUAL_REGIME_ORDER.index("dc_pmi"),
-        format_func=lambda r: REGIME_LABELS.get(r, r), key="viz_acc_regime",
+        format_func=lambda r: REGIME_LABELS.get(r, r),
+        key="viz_acc_regime",
     )
     sub = responses[responses["regime"] == regime]
     acc = _accuracy_table(sub, ["model_id", "image_condition"])
@@ -3510,8 +4551,12 @@ def _viz_accuracy_subtab(responses: pd.DataFrame) -> None:
     else:
         acc = acc.assign(model=acc["model_id"].map(_short_model))
         fig = px.bar(
-            acc, x="model", y="accuracy", color="image_condition",
-            barmode="group", error_y=acc["ci_hi"] - acc["accuracy"],
+            acc,
+            x="model",
+            y="accuracy",
+            color="image_condition",
+            barmode="group",
+            error_y=acc["ci_hi"] - acc["accuracy"],
             error_y_minus=acc["accuracy"] - acc["ci_lo"],
             category_orders={"image_condition": IMAGE_CONDITIONS},
             title=f"Accuracy by image condition — {REGIME_LABELS.get(regime, regime)}",
@@ -3521,7 +4566,9 @@ def _viz_accuracy_subtab(responses: pd.DataFrame) -> None:
 
     table10 = _load_table("table10_exp4_visual_accuracy.csv")
     if not table10.empty:
-        st.markdown("**`table10` — rates by model × regime × image_condition (Wilson CI)**")
+        st.markdown(
+            "**`table10` — rates by model × regime × image_condition (Wilson CI)**"
+        )
         st.dataframe(table10, hide_index=True, use_container_width=True)
     else:
         st.caption("Run `python -m src.14c_phase2b_visual_accuracy` to build table10.")
@@ -3606,7 +4653,9 @@ def _viz_diagram_subtab(responses: pd.DataFrame) -> None:
     c0, c1, c2 = st.columns([1, 2, 2])
     source = c0.selectbox("Source", sources, key="viz_diag_src")
     models = model_dirs[source]
-    model_id = c1.selectbox("Model", models, format_func=_short_model, key="viz_diag_model")
+    model_id = c1.selectbox(
+        "Model", models, format_func=_short_model, key="viz_diag_model"
+    )
     gens = _load_visual_generations(model_id, source)
     if gens.empty:
         st.info("No generations for this model.")
@@ -3713,14 +4762,10 @@ def _visual_item_correct_map() -> dict[str, int]:
     if resp.empty or "correct_answer_index" not in resp.columns:
         return {}
     sub = resp.dropna(subset=["correct_answer_index"]).drop_duplicates("item_id")
-    return {
-        str(i): int(c) for i, c in zip(sub["item_id"], sub["correct_answer_index"])
-    }
+    return {str(i): int(c) for i, c in zip(sub["item_id"], sub["correct_answer_index"])}
 
 
-def _attach_visual_review_state(
-    df: pd.DataFrame, labels: pd.DataFrame
-) -> pd.DataFrame:
+def _attach_visual_review_state(df: pd.DataFrame, labels: pd.DataFrame) -> pd.DataFrame:
     """Add ``review_label`` / ``review_answer`` / ``reviewed`` to ``df``, joined
     on (model_id, item_id, image_condition). Mirror of ``_attach_review_state``."""
     df = df.copy()
@@ -4100,8 +5145,16 @@ def _render_visual_triage(audit: pd.DataFrame) -> None:
         for lab, ans in zip(disp["review_label"], disp["review_answer"])
     ]
     cols = [
-        "Reviewed", "Model", "item_id", "image_condition", "Status",
-        "parsed_letter", "finish_reason", "correct", "drift", "text_tail",
+        "Reviewed",
+        "Model",
+        "item_id",
+        "image_condition",
+        "Status",
+        "parsed_letter",
+        "finish_reason",
+        "correct",
+        "drift",
+        "text_tail",
     ]
     event = st.dataframe(
         disp[[c for c in cols if c in disp.columns]],
@@ -4190,8 +5243,16 @@ def _render_visual_audit_cross_regime() -> None:
         "choice disagree:"
     )
     show = [
-        c for c in ["Model", "item_id", "image_condition", "validity",
-                    "Verbalized", "Raw logprob", "DC-PMI"]
+        c
+        for c in [
+            "Model",
+            "item_id",
+            "image_condition",
+            "validity",
+            "Verbalized",
+            "Raw logprob",
+            "DC-PMI",
+        ]
         if c in disagree.columns
     ]
     st.dataframe(disagree[show], hide_index=True, use_container_width=True)
@@ -4328,7 +5389,11 @@ def _visual_rapid_fragment() -> None:
     allowed = get_option_letters(VISUAL_N_CONCLUSIONS)
     trace = _reparse(text, VISUAL_N_CONCLUSIONS, gr.get("finish_reason"))
     st.session_state["vrr_current"] = (
-        model_id, item_id, condition, trace.status, trace.decision_letter,
+        model_id,
+        item_id,
+        condition,
+        trace.status,
+        trace.decision_letter,
         text_fingerprint(text),
     )
 
@@ -4360,34 +5425,54 @@ def _visual_rapid_fragment() -> None:
     if trace.decision_letter is None:
         st.caption("Parser found no answer — pick the model's actual answer, or none.")
         cols[0].button(
-            "No final answer", on_click=_vrr_record, args=("correct", "none"),
-            key=f"vrr_na_{cursor}", use_container_width=True,
+            "No final answer",
+            on_click=_vrr_record,
+            args=("correct", "none"),
+            key=f"vrr_na_{cursor}",
+            use_container_width=True,
         )
         for j, letter in enumerate(allowed):
             cols[j + 1].button(
-                f"({letter})", on_click=_vrr_record, args=("wrong", letter),
-                key=f"vrr_miss_{letter}_{cursor}", use_container_width=True,
+                f"({letter})",
+                on_click=_vrr_record,
+                args=("wrong", letter),
+                key=f"vrr_miss_{letter}_{cursor}",
+                use_container_width=True,
             )
     else:
         d = trace.decision_letter
         st.caption(f"Parser committed to ({d}) — confirm, or pick the actual answer.")
         cols[0].button(
-            f"Correct ({d})", on_click=_vrr_record, args=("correct", d),
-            key=f"vrr_ok_{cursor}", type="primary", use_container_width=True,
+            f"Correct ({d})",
+            on_click=_vrr_record,
+            args=("correct", d),
+            key=f"vrr_ok_{cursor}",
+            type="primary",
+            use_container_width=True,
         )
         for j, letter in enumerate(allowed):
             cols[j + 1].button(
-                f"({letter})", on_click=_vrr_record, args=("wrong", letter),
-                key=f"vrr_wrong_{letter}_{cursor}", use_container_width=True,
+                f"({letter})",
+                on_click=_vrr_record,
+                args=("wrong", letter),
+                key=f"vrr_wrong_{letter}_{cursor}",
+                use_container_width=True,
             )
 
     nav1, nav2, _sp = st.columns([1, 1, 6])
     nav1.button(
-        "Back", on_click=_vrr_nav, args=(-1,), key=f"vrr_back_{cursor}",
-        disabled=cursor == 0, use_container_width=True,
+        "Back",
+        on_click=_vrr_nav,
+        args=(-1,),
+        key=f"vrr_back_{cursor}",
+        disabled=cursor == 0,
+        use_container_width=True,
     )
     nav2.button(
-        "Skip", on_click=_vrr_nav, args=(1,), key=f"vrr_skip_{cursor}",
+        "Skip",
+        on_click=_vrr_nav,
+        args=(1,),
+        key=f"vrr_skip_{cursor}",
         use_container_width=True,
     )
 
@@ -4452,7 +5537,10 @@ def _viz_labeling_subtab() -> None:
     source = c0.selectbox("Source", list(model_dirs), key="vaudit_src")
     models_all = model_dirs[source]
     models = c1.multiselect(
-        "Models", models_all, default=models_all, format_func=_short_model,
+        "Models",
+        models_all,
+        default=models_all,
+        format_func=_short_model,
         key="vaudit_models",
     )
     if not models:
@@ -4524,7 +5612,9 @@ def _viz_supplementary_subtab() -> None:
 
 
 def _viz_raw_subtab() -> None:
-    st.markdown("Low-level exp4_visual JSONL drill-down for any (model, item, condition).")
+    st.markdown(
+        "Low-level exp4_visual JSONL drill-down for any (model, item, condition)."
+    )
     model_dirs = _visual_model_dirs_view()
     if not model_dirs:
         st.info("No exp4_visual runs found under results/.")
@@ -4555,8 +5645,12 @@ def _viz_raw_subtab() -> None:
             f"**Finish:** `{gr.get('finish_reason') or '—'}`"
         )
         st.text_area(
-            "gen", gr.get("generated_text", "") or "(empty)", height=240,
-            disabled=True, label_visibility="collapsed", key="viz_raw_gentext",
+            "gen",
+            gr.get("generated_text", "") or "(empty)",
+            height=240,
+            disabled=True,
+            label_visibility="collapsed",
+            key="viz_raw_gentext",
         )
     st.markdown("#### Candidate scores")
     if not scores.empty and "item_id" in scores.columns:
@@ -4564,8 +5658,15 @@ def _viz_raw_subtab() -> None:
         # full-prompt rows for this condition + the shared image-stripped baseline
         sc = sc[sc["image_condition"].isin([condition, "none"])]
         show = [
-            c for c in ["variant", "image_condition", "candidate_index",
-                        "candidate_text", "sequence_logprob", "n_completion_tokens"]
+            c
+            for c in [
+                "variant",
+                "image_condition",
+                "candidate_index",
+                "candidate_text",
+                "sequence_logprob",
+                "n_completion_tokens",
+            ]
             if c in sc.columns
         ]
         st.dataframe(sc[show], hide_index=True, use_container_width=True)
@@ -4627,6 +5728,1814 @@ def _tab_vision() -> None:
     subtabs[choice or names[0]]()
 
 
+# ─── shared: curated-metadata model-subset picker ────────────────────────────
+
+
+# Colour swatches used to tint the filter labels by family (§ picker). Emoji
+# swatches are the only per-option colouring st.multiselect supports portably,
+# so we prefix each label with one; the mapping is deterministic on the full
+# family list so a family keeps its colour across sessions and subsets.
+_SWATCH_GLYPHS = ["🔴", "🟠", "🟡", "🟢", "🔵", "🟣", "🟤", "⚫"]
+
+
+def _family_swatch_map() -> dict[str, str]:
+    """Deterministic family → colour-swatch glyph, stable across subsets."""
+    fams = sorted(load_model_metadata()["family"].dropna().unique())
+    return {fam: _SWATCH_GLYPHS[i % len(_SWATCH_GLYPHS)] for i, fam in enumerate(fams)}
+
+
+def _model_subset_picker(available: list[str], key_prefix: str) -> list[str]:
+    """
+    Render family / base-vs-instruct / size / model controls from the curated
+    metadata (``src/model_metadata.py``) and return the selected model-id subset.
+
+    Shared by the Reasoning Audit and Results Explorer tabs. ``available`` bounds
+    the choices to the models actually present in the data at hand. Models with
+    no metadata row are still offered (surfaced separately) so a newly-added run
+    is never silently dropped.
+
+    The filters cascade top-down: Family narrows the Generation and Model pools,
+    Generation narrows the Model pool. Family / Generation / Model labels carry a
+    colour swatch so models of one family read as a group.
+    """
+    meta_all = load_model_metadata()
+    meta = meta_all[meta_all["model_id"].isin(available)]
+    sizes = meta["n_params_b"].dropna()
+    max_size = float(sizes.max()) if not sizes.empty else 0.0
+
+    swatch = _family_swatch_map()
+    gen_family = dict(zip(meta_all["generation"], meta_all["family"]))
+    model_family = dict(zip(meta_all["model_id"], meta_all["family"]))
+
+    def _glyph(family) -> str:
+        return swatch.get(family, "⚪") if isinstance(family, str) else "⚪"
+
+    row1 = st.columns([2, 2, 1])
+    with row1[0]:
+        fams = sorted(meta["family"].dropna().unique())
+        sel_fams = st.multiselect(
+            "Family",
+            fams,
+            default=fams,
+            format_func=lambda f: f"{_glyph(f)} {f}",
+            key=f"{key_prefix}_fam",
+        )
+    with row1[1]:
+        # Generation pool cascades from the selected families.
+        gens = sorted(
+            meta.loc[meta["family"].isin(sel_fams), "generation"].dropna().unique()
+        )
+        sel_gens = _cascade_multiselect(
+            "Generation",
+            gens,
+            f"{key_prefix}_gen",
+            format_func=lambda g: f"{_glyph(gen_family.get(g))} {g}",
+        )
+    with row1[2]:
+        kind = st.radio(
+            "Type", ["All", "Instruct only", "Base only"], key=f"{key_prefix}_kind"
+        )
+
+    row2 = st.columns([1, 1, 1])
+    with row2[0]:
+        min_size = (
+            st.slider(
+                "Min size (B)",
+                0.0,
+                max_size,
+                0.0,
+                step=0.5,
+                key=f"{key_prefix}_minsize",
+                help="Hosted models (undisclosed size) drop when the floor > 0.",
+            )
+            if max_size > 0
+            else 0.0
+        )
+    with row2[1]:
+        max_keep = (
+            st.slider(
+                "Max size (B)",
+                0.0,
+                max_size,
+                max_size,
+                step=0.5,
+                key=f"{key_prefix}_maxsize",
+                help="Hosted models (undisclosed size) drop when the ceiling < max.",
+            )
+            if max_size > 0
+            else max_size
+        )
+    with row2[2]:
+        accesses = sorted(meta["access"].dropna().unique())
+        sel_access = st.multiselect(
+            "Access", accesses, default=accesses, key=f"{key_prefix}_access"
+        )
+
+    keep = meta[
+        meta["family"].isin(sel_fams)
+        & meta["generation"].isin(sel_gens)
+        & meta["access"].isin(sel_access)
+    ]
+    if kind == "Instruct only":
+        keep = keep[keep["is_instruct"]]
+    elif kind == "Base only":
+        keep = keep[~keep["is_instruct"]]
+    if min_size > 0:
+        keep = keep[keep["n_params_b"].fillna(-1.0) >= min_size]
+    if max_size > 0 and max_keep < max_size:
+        # A lowered ceiling drops hosted (undisclosed → +inf) alongside big models.
+        keep = keep[keep["n_params_b"].fillna(float("inf")) <= max_keep]
+
+    unknown = sorted(set(available) - set(meta["model_id"]))
+    # Model pool cascades from the family / generation / access / size filters.
+    options = sorted(keep["model_id"]) + unknown
+    return _cascade_multiselect(
+        "Models",
+        options,
+        f"{key_prefix}_models",
+        format_func=lambda mid: f"{_glyph(model_family.get(mid))} {_short_model(mid)}",
+    )
+
+
+# ─── Tab: Reasoning Audit (validate the src/16 feature extractor) ─────────────
+#
+# Mirrors the parse-audit trio (load/save-label + widget + panel) at the grain
+# of a CoT generation's *reasoning features*: a human confirms whether a
+# frozen-lexicon feature faithfully reflects the reasoning, or is a keyword-only
+# false positive / a missed false negative. Personal-only; the sole write is an
+# upsert to results/parse_audit/reasoning_audit_labels.csv. The goal is
+# spot-checking for consistency — not labelling every generation.
+
+REASONING_FEATURES_PATH = DATA_PROCESSED / "reasoning_features.csv"
+REASONING_LABELS_PATH = PARSE_AUDIT_DIR / "reasoning_audit_labels.csv"
+REASONING_LABEL_KEY = ["model_id", "item_id", "cot_condition", "feature"]
+REASONING_VERDICTS = ["faithful", "false_positive", "false_negative", "partial"]
+_REASONING_VERDICT_DISPLAY: dict[str, str] = {
+    "—": "—",
+    "faithful": "Faithful",
+    "false_positive": "False positive (keyword only)",
+    "false_negative": "False negative (missed)",
+    "partial": "Partial / unsure",
+}
+
+# Focus label -> (feature column judged, row predicate). Lets the reviewer target
+# the occurrences worth checking rather than scrolling all rows. "overall" keeps
+# every row and records a holistic verdict. The second block targets the
+# 2026-07-09 additive columns, which are the newest and least-validated and so
+# most in need of spot-checking; non_english is omitted because it is all-zero
+# corpus-wide (kept for pending hosted runs), so a focus on it never has rows.
+_REASONING_FOCUS_OPTIONS: dict[str, tuple[str, str]] = {
+    "counterexample_markers > 0": ("counterexample_markers", "gt0"),
+    "definitional_moves > 0": ("definitional_moves", "gt0"),
+    "logical_connectives > 0": ("logical_connectives", "gt0"),
+    "hedging > 0": ("hedging", "gt0"),
+    "self_correction > 0": ("self_correction", "gt0"),
+    "coordinate_instantiation (flag set)": ("coordinate_instantiation", "truthy"),
+    "think_tag (flag set)": ("think_tag", "truthy"),
+    "not committed": ("committed", "falsy"),
+    "truncated": ("truncated", "truthy"),
+    "necessity_affirmation > 0": ("necessity_affirmation", "gt0"),
+    "necessity_negation > 0": ("necessity_negation", "gt0"),
+    "possibility_markers > 0": ("possibility_markers", "gt0"),
+    "coordinate_pair (flag set)": ("coordinate_pair", "truthy"),
+    "latex_math (flag set)": ("latex_math", "truthy"),
+    "markdown_structure (flag set)": ("markdown_structure", "truthy"),
+    "off_task_continuation (flag set)": ("off_task_continuation", "truthy"),
+    "degenerate_repetition (flag set)": ("degenerate_repetition", "truthy"),
+    "prompt_echo (flag set)": ("prompt_echo", "truthy"),
+    "empty_or_stub (flag set)": ("empty_or_stub", "truthy"),
+    "overall (all rows)": ("overall", "all"),
+}
+
+# Feature columns shown beside the reasoning text for the reviewer. The second
+# block is the 2026-07-09 additive set; the raw degeneration primitives
+# (n_lines, distinct_line_ratio, max_line_repeat, compression_ratio) are shown
+# instead in the dedicated readout (_render_degeneration_metrics) so the table
+# stays a list of feature *outputs*.
+_REASONING_FEATURE_COLS = [
+    "reasoning_word_len",
+    "truncated",
+    "committed",
+    "commit_status",
+    "option_enumeration_count",
+    "counterexample_markers",
+    "definitional_moves",
+    "logical_connectives",
+    "hedging",
+    "self_correction",
+    "coordinate_instantiation",
+    "think_tag",
+    "necessity_affirmation",
+    "necessity_negation",
+    "possibility_markers",
+    "coordinate_pair",
+    "latex_math",
+    "markdown_structure",
+    "off_task_continuation",
+    "non_english",
+    "empty_or_stub",
+    "degenerate_repetition",
+    "prompt_echo",
+]
+
+# Raw degeneration primitives surfaced by _render_degeneration_metrics when the
+# reviewer is judging a loop/echo/stub flag — they explain *why* the flag fired.
+_DEGENERATION_METRIC_COLS = [
+    "n_lines",
+    "max_line_repeat",
+    "distinct_line_ratio",
+    "compression_ratio",
+]
+_DEGENERATION_FOCUS_COLS = {
+    "degenerate_repetition",
+    "prompt_echo",
+    "empty_or_stub",
+}
+
+# Fixed pixel height of the per-item problem+reasoning viewport. Holding it
+# constant is what stops the verdict controls from jumping vertically as the
+# reviewer pages between items of different premise/option/trace length; the
+# viewport scrolls internally instead.
+_ITEM_VIEWPORT_HEIGHT = 460
+
+
+@st.cache_data
+def _load_reasoning_features() -> pd.DataFrame:
+    """Load ``data/processed/reasoning_features.csv`` (empty frame if absent)."""
+    if not REASONING_FEATURES_PATH.exists():
+        return pd.DataFrame()
+    return pd.read_csv(REASONING_FEATURES_PATH, encoding="utf-8")
+
+
+def _load_reasoning_labels() -> pd.DataFrame:
+    """
+    Read the reasoning-audit label CSV (empty typed frame if it does not exist).
+
+    Deliberately not cached, so a freshly saved verdict shows on the next rerun
+    (mirrors ``_load_labels``).
+    """
+    if not REASONING_LABELS_PATH.exists():
+        return pd.DataFrame(
+            columns=[
+                *REASONING_LABEL_KEY,
+                "variant",
+                "feature_value",
+                "verdict",
+                "note",
+                "gen_text_sha256",
+                "timestamp_utc",
+            ]
+        )
+    return pd.read_csv(REASONING_LABELS_PATH, encoding="utf-8")
+
+
+def _save_reasoning_label(record: dict) -> None:
+    """
+    Upsert one reasoning-audit verdict keyed by
+    (model_id, item_id, cot_condition, feature).
+
+    Writes only under ``results/parse_audit/`` — never ``data/`` — mirroring the
+    parse-audit ``_save_label``.
+    """
+    labels = _load_reasoning_labels()
+    if not labels.empty:
+        key_mask = (
+            (labels.get("model_id") == record["model_id"])
+            & (labels.get("item_id") == record["item_id"])
+            & (labels.get("cot_condition") == record["cot_condition"])
+            & (labels.get("feature") == record["feature"])
+        )
+        labels = labels[~key_mask]
+    labels = pd.concat([labels, pd.DataFrame([record])], ignore_index=True)
+    PARSE_AUDIT_DIR.mkdir(parents=True, exist_ok=True)
+    labels.to_csv(REASONING_LABELS_PATH, index=False, encoding="utf-8")
+
+
+def _highlight_lexicon_html(text: str, patterns: tuple, scroll: bool = True) -> str:
+    """
+    Render ``text`` with every match of a compiled-regex lexicon highlighted.
+
+    Shows the reviewer exactly which spans a ``src/16`` feature regex fired on,
+    so they can judge whether the surface hit reflects the cognitive move it
+    proxies. An empty ``patterns`` tuple renders the plain (escaped) text.
+    Overlapping matches keep the first.
+
+    ``scroll=False`` drops the box's own scrollbar so the text flows at natural
+    height; used when the box lives inside a fixed-height ``st.container`` that
+    provides the single scroll, avoiding a nested scroll-within-scroll.
+    """
+    text = text or ""
+    spans = sorted({(m.start(), m.end()) for p in patterns for m in p.finditer(text)})
+    pieces: list[str] = []
+    cursor = 0
+    for start, end in spans:
+        if start < cursor:
+            continue
+        pieces.append(html.escape(text[cursor:start]))
+        css = (
+            f"background:{_hex_to_rgba(SYS_GREEN, 0.16)};"
+            f"border:1px solid {SYS_GREEN};color:#1a7a37"
+        )
+        pieces.append(
+            f"<mark style='{css};font-weight:600;border-radius:4px;padding:0 3px'>"
+            f"{html.escape(text[start:end])}</mark>"
+        )
+        cursor = end
+    pieces.append(html.escape(text[cursor:]))
+    body = "".join(pieces).replace("\n", "<br>")
+    scroll_css = "max-height:340px;overflow-y:scroll;" if scroll else ""
+    return (
+        f"<div style='{scroll_css}padding:14px 16px;"
+        f"border:1px solid {HAIRLINE};border-radius:12px;background:{SURFACE};"
+        "font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;"
+        f"font-size:0.82rem;line-height:1.6;white-space:pre-wrap;color:{INK}'>"
+        f"{body or '(empty)'}</div>"
+    )
+
+
+def _reasoning_focus_frame(
+    features: pd.DataFrame, focus_col: str, predicate: str
+) -> pd.DataFrame:
+    """Filter feature rows to the occurrences implied by a focus predicate."""
+    if predicate == "all" or focus_col not in features.columns:
+        return features
+    col = features[focus_col]
+    numeric = pd.to_numeric(col, errors="coerce")
+    truthy = col.astype(str).str.lower().isin(["1", "true"]) | (numeric > 0)
+    if predicate == "gt0":
+        return features[numeric.fillna(0) > 0]
+    if predicate == "truthy":
+        return features[truthy]
+    if predicate == "falsy":
+        return features[~truthy]
+    return features
+
+
+def _attach_reasoning_review_state(
+    features: pd.DataFrame, labels: pd.DataFrame, feature: str
+) -> pd.DataFrame:
+    """
+    Add ``review_verdict`` / ``reviewed`` for ``feature``, joined on
+    (model_id, item_id, cot_condition).
+
+    A saved verdict only counts when its ``gen_text_sha256`` matches the feature
+    row's fingerprint, so a verdict recorded against a since-regenerated
+    generation comes back as unreviewed (mirrors ``_attach_review_state`` and
+    ``03c``'s skip rule).
+    """
+    features = features.copy()
+    if labels.empty or features.empty:
+        features["review_verdict"] = ""
+        features["reviewed"] = False
+        return features
+    sub = labels[labels.get("feature") == feature]
+    lookup = {
+        (r["model_id"], r["item_id"], r["cot_condition"]): (
+            str(r["verdict"]),
+            str(r["gen_text_sha256"]) if pd.notna(r.get("gen_text_sha256")) else "",
+        )
+        for _, r in sub.iterrows()
+        if pd.notna(r.get("verdict"))
+    }
+    row_shas = (
+        features["gen_text_sha256"].fillna("").astype(str)
+        if "gen_text_sha256" in features.columns
+        else pd.Series("", index=features.index)
+    )
+    verdicts: list[str] = []
+    for model_id, item_id, cot, row_sha in zip(
+        features["model_id"], features["item_id"], features["cot_condition"], row_shas
+    ):
+        verdict, label_sha = lookup.get((model_id, item_id, cot), ("", ""))
+        if verdict and label_sha and row_sha and label_sha != row_sha:
+            verdict = ""
+        verdicts.append(verdict)
+    features["review_verdict"] = verdicts
+    features["reviewed"] = features["review_verdict"].str.len() > 0
+    return features
+
+
+def _render_reasoning_label_widget(row: pd.Series, feature: str, gen_text: str) -> None:
+    """Record a human verdict on whether ``feature`` faithfully reflects the
+    reasoning, and persist it (fingerprinted for staleness)."""
+    model_id, item_id = row["model_id"], row["item_id"]
+    cot, variant = row["cot_condition"], row["variant"]
+    labels = _load_reasoning_labels()
+    prior = labels[
+        (labels.get("model_id") == model_id)
+        & (labels.get("item_id") == item_id)
+        & (labels.get("cot_condition") == cot)
+        & (labels.get("feature") == feature)
+    ]
+    prior_verdict = str(prior.iloc[0]["verdict"]) if not prior.empty else ""
+    prior_note = str(prior.iloc[0].get("note", "")) if not prior.empty else ""
+
+    if feature == "overall":
+        question = "Do the extracted features faithfully summarise this reasoning?"
+    else:
+        question = (
+            f"Does `{feature}` (= {row.get(feature)}) faithfully reflect the reasoning?"
+        )
+    st.markdown("**Your verdict**")
+    if prior_verdict:
+        st.caption(
+            f"Saved: **{_REASONING_VERDICT_DISPLAY.get(prior_verdict, prior_verdict)}**"
+        )
+
+    key = f"{model_id}_{item_id}_{cot}_{feature}"
+    opts = ["—", *REASONING_VERDICTS]
+    choice = st.radio(
+        question,
+        opts,
+        index=opts.index(prior_verdict) if prior_verdict in opts else 0,
+        format_func=lambda o: _REASONING_VERDICT_DISPLAY.get(o, o),
+        horizontal=True,
+        key=f"rzn_v_{key}",
+    )
+    note = st.text_input(
+        "Note (optional)",
+        value=prior_note if prior_note and prior_note != "nan" else "",
+        key=f"rzn_n_{key}",
+    )
+    if st.button("Save verdict", key=f"rzn_s_{key}"):
+        if choice == "—":
+            st.warning("Pick a verdict before saving.")
+            return
+        _save_reasoning_label(
+            {
+                "model_id": model_id,
+                "item_id": item_id,
+                "cot_condition": cot,
+                "feature": feature,
+                "variant": variant,
+                "feature_value": "" if feature == "overall" else str(row.get(feature)),
+                "verdict": choice,
+                "note": note,
+                "gen_text_sha256": text_fingerprint(gen_text),
+                "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+            }
+        )
+        st.success(f"Saved: {choice} for {item_id} · {feature}.")
+
+
+def _render_degeneration_metrics(row: pd.Series) -> None:
+    """
+    Show the raw degeneration primitives behind ``degenerate_repetition`` /
+    ``prompt_echo`` / ``empty_or_stub``, so a binary flag is falsifiable in the
+    UI: the reviewer sees *why* ``src/16`` fired (near-zero compression, a high
+    ``max_line_repeat``, a collapsed ``distinct_line_ratio``) rather than
+    trusting the bit. Rendered only when a loop/echo/stub flag is the focus.
+    """
+    present = [c for c in _DEGENERATION_METRIC_COLS if c in row.index]
+    if not present:
+        return
+
+    def _fmt(col: str) -> str:
+        val = row.get(col)
+        if pd.isna(val):
+            return "—"
+        if col in ("distinct_line_ratio", "compression_ratio"):
+            return f"{float(val):.3f}"
+        return str(int(float(val)))
+
+    st.markdown("**Degeneration metrics**")
+    st.caption(" · ".join(f"`{c}` {_fmt(c)}" for c in present))
+
+
+def _render_reasoning_item(
+    row: pd.Series, feature: str, focus_col: str, stimuli: pd.DataFrame
+) -> None:
+    """Render one generation as a fixed-height card: a stable header, a
+    scrollable problem+features / reasoning viewport, then the verdict widget.
+
+    The viewport is a constant-height ``st.container`` (``_ITEM_VIEWPORT_HEIGHT``)
+    so the verdict controls stay put as the reviewer pages between items of
+    different premise/option/trace length — the fix for the item 'displacement'.
+    """
+    model_id, item_id, variant = row["model_id"], row["item_id"], row["variant"]
+
+    gens = _load_generations(model_id)
+    gmatch = (
+        gens[(gens["item_id"] == item_id) & (gens["variant"] == variant)]
+        if not gens.empty and "variant" in gens.columns
+        else pd.DataFrame()
+    )
+    gen_text = (
+        str(gmatch.iloc[0].get("generated_text", "") or "") if not gmatch.empty else ""
+    )
+    stored_sha = str(row.get("gen_text_sha256", "") or "")
+    stale = bool(gen_text and stored_sha and text_fingerprint(gen_text) != stored_sha)
+
+    stim = stimuli[stimuli["item_id"] == item_id]
+    correct_idx = (
+        int(stim.iloc[0]["correct_answer_index"])
+        if not stim.empty and pd.notna(stim.iloc[0].get("correct_answer_index"))
+        else -1
+    )
+    n_conc = int(row.get("n_conclusions", 5) or 5)
+    trace = _reparse(gen_text, n_conc, row.get("finish_reason"))
+
+    with st.container(border=True):
+        st.markdown(
+            f"**{_short_model(model_id)}**  ·  `{item_id}`  ·  "
+            f"{FAMILY_LABELS.get(row['inference_family'], row['inference_family'])}  ·  "
+            f"{row['validity']}"
+        )
+        # Warnings live inside the fixed viewport so their presence/absence does
+        # not shift the header or the verdict controls below the card.
+        with st.container(height=_ITEM_VIEWPORT_HEIGHT):
+            if not gen_text:
+                st.warning("No stored generation text for this (model, item, variant).")
+            if stale:
+                st.warning(
+                    "The current generation differs from the one src/16 scored "
+                    "(fingerprint mismatch) — re-run `src/16` before labelling."
+                )
+            col_ref, col_read = st.columns([1, 1])
+            with col_ref:
+                if not stim.empty:
+                    _render_problem(stim.iloc[0], trace.decision_index, correct_idx)
+                st.markdown("**src/16 features**")
+                # Coerce every value to str: these columns mix int / bool / str,
+                # which would otherwise become one object column Arrow can't
+                # serialize.
+                feat_df = pd.DataFrame(
+                    [
+                        (c, str(row.get(c)))
+                        for c in _REASONING_FEATURE_COLS
+                        if c in row.index
+                    ],
+                    columns=["feature", "value"],
+                )
+                st.dataframe(feat_df, hide_index=True, use_container_width=True)
+                if focus_col in _DEGENERATION_FOCUS_COLS:
+                    _render_degeneration_metrics(row)
+            with col_read:
+                lexicon = _REASONING_LEXICONS.get(focus_col, ())
+                label = (
+                    f"Reasoning text — `{focus_col}` matches highlighted"
+                    if lexicon
+                    else "Reasoning text"
+                )
+                st.markdown(f"**{label}**")
+                st.markdown(
+                    _highlight_lexicon_html(gen_text, lexicon, scroll=False),
+                    unsafe_allow_html=True,
+                )
+        _render_reasoning_label_widget(row, feature, gen_text)
+
+
+def _reasoning_consistency_panel() -> None:
+    """Coverage + per-feature verdict tallies — the 'is it consistent?' read-out."""
+    labels = _load_reasoning_labels()
+    st.markdown("#### Reviewed so far")
+    st.metric("Saved reasoning verdicts", len(labels))
+    if labels.empty:
+        st.caption(
+            "No verdicts yet. Save one above — written to "
+            "`results/parse_audit/reasoning_audit_labels.csv`."
+        )
+        return
+    st.markdown("**Verdicts per feature**")
+    tally = labels.groupby(["feature", "verdict"]).size().unstack(fill_value=0)
+    st.dataframe(tally, use_container_width=True)
+    st.download_button(
+        "Download reasoning-audit labels CSV",
+        labels.to_csv(index=False).encode("utf-8"),
+        file_name="reasoning_audit_labels.csv",
+        mime="text/csv",
+        key="dl_rzn_labels",
+    )
+    st.dataframe(labels, hide_index=True, use_container_width=True)
+
+
+def _tab_reasoning_audit(stimuli: pd.DataFrame) -> None:
+    st.subheader("Reasoning Audit — validate the reasoning-feature extractor")
+    features = _load_reasoning_features()
+    if features.empty:
+        st.info(
+            "`data/processed/reasoning_features.csv` not found — run "
+            "`python -m src.16_extract_reasoning_features` first."
+        )
+        return
+
+    # Selection controls live in a collapsed expander so the item card sits just
+    # under the header and does not scroll away as the reviewer pages.
+    with st.expander("Filters & scope", expanded=False):
+        st.caption(
+            "Spot-check whether `src/16`'s features faithfully reflect the "
+            "model's chain-of-thought. You need not label every row — sample "
+            "enough per feature to trust the extractor. Verdicts upsert to "
+            "`results/parse_audit/reasoning_audit_labels.csv`."
+        )
+        col_cot, col_fam = st.columns(2)
+        with col_cot:
+            cot_opts = sorted(features["cot_condition"].dropna().unique())
+            cot_default = "cot" if "cot" in cot_opts else cot_opts[0]
+            cot = st.selectbox(
+                "CoT condition",
+                cot_opts,
+                index=cot_opts.index(cot_default),
+                format_func=lambda c: COT_LABELS.get(c, c),
+                key="rzn_cot",
+                help="Reasoning text is meaningful in the CoT slice; no-CoT "
+                "generations are typically a bare option letter.",
+            )
+        with col_fam:
+            ifam_opts = sorted(features["inference_family"].dropna().unique())
+            sel_ifam = st.multiselect(
+                "Inference family",
+                ifam_opts,
+                default=ifam_opts,
+                format_func=lambda f: FAMILY_LABELS.get(f, f),
+                key="rzn_ifam",
+            )
+        focus_label = st.selectbox(
+            "Feature focus",
+            list(_REASONING_FOCUS_OPTIONS),
+            key="rzn_focus",
+            help="Restrict to generations where a feature fired (or not) and "
+            "judge that feature; 'overall' keeps all rows for a holistic verdict.",
+        )
+        focus_col, predicate = _REASONING_FOCUS_OPTIONS[focus_label]
+        feature = "overall" if focus_col == "overall" else focus_col
+
+        sel_models = _model_subset_picker(
+            sorted(features["model_id"].dropna().unique()), "rzn"
+        )
+
+    cand = features[
+        (features["cot_condition"] == cot)
+        & (features["inference_family"].isin(sel_ifam))
+        & (features["model_id"].isin(sel_models))
+    ]
+    cand = _reasoning_focus_frame(cand, focus_col, predicate)
+    cand = _attach_reasoning_review_state(cand, _load_reasoning_labels(), feature)
+    cand = cand.sort_values(["model_id", "item_id"]).reset_index(drop=True)
+
+    if cand.empty:
+        st.info("No generations match the current focus filters.")
+        with st.expander("Review progress", expanded=False):
+            _reasoning_consistency_panel()
+        return
+
+    n = len(cand)
+    n_rev = int(cand["reviewed"].sum())
+    st.markdown(
+        f"**{n}** matching generations  ·  **{n_rev}** reviewed for `{feature}`."
+    )
+
+    sig = (cot, tuple(sel_ifam), focus_label, tuple(sel_models))
+    if st.session_state.get("rzn_sig") != sig:
+        st.session_state["rzn_sig"] = sig
+        st.session_state["rzn_cursor"] = 0
+    cursor = max(0, min(int(st.session_state.get("rzn_cursor", 0)), n - 1))
+
+    nav_prev, nav_next, nav_unrev, nav_pos = st.columns([1, 1, 1, 2])
+    with nav_prev:
+        if st.button("◀ Prev", key="rzn_prev", disabled=cursor == 0):
+            st.session_state["rzn_cursor"] = cursor - 1
+            st.rerun()
+    with nav_next:
+        if st.button("Next ▶", key="rzn_next", disabled=cursor >= n - 1):
+            st.session_state["rzn_cursor"] = cursor + 1
+            st.rerun()
+    with nav_unrev:
+        if st.button("Next unreviewed", key="rzn_next_unrev"):
+            below = cand.index[(~cand["reviewed"]) & (cand.index > cursor)]
+            if len(below):
+                st.session_state["rzn_cursor"] = int(below[0])
+                st.rerun()
+            else:
+                st.toast("No unreviewed items below the cursor.")
+    with nav_pos:
+        st.caption(f"Item {cursor + 1} / {n}")
+
+    _render_reasoning_item(cand.iloc[cursor], feature, focus_col, stimuli)
+    with st.expander("Review progress", expanded=False):
+        _reasoning_consistency_panel()
+
+
+# ─── Tab: Results Explorer (re-slice results by model subset) ─────────────────
+#
+# Recomputes the cheap, inherently per-model Phase-1 tables on a chosen model
+# subset by calling the *same* pipeline compute functions (06/07/08/10 + 20) on
+# a filtered dataframe — never a re-implementation. Personal-only; touches no
+# on-disk canonical table. Heavy pooled fits (GLM, cross-family, locking
+# contrast, reasoning models) are deferred (see plan).
+
+
+def _explorer_canonical_responses() -> pd.DataFrame:
+    """Phase-1 responses pinned to the canonical bucket (matches the pipeline)."""
+    resp = _load_responses()
+    if "source" in resp.columns:
+        resp = resp[resp["source"] == DEFAULT_SOURCE]
+    return resp
+
+
+def _explorer_alignment_chain(
+    resp: pd.DataFrame, human_rates: pd.DataFrame, stimuli: pd.DataFrame
+) -> dict[str, pd.DataFrame]:
+    """
+    The nb05 competence↔human-likeness chain, all correlation / RMSE (cheap).
+
+    ``compute_exp2_overview`` (competence + per-model gaps) and ``compute_alignment``
+    (the three alignment senses) feed ``build_model_table``; then the panel
+    dissociation of competence against each sense, plus the pre-registered
+    deconfounded (disjoint-item) split. Empty frames when the subset lacks the
+    human join so the caller can skip cleanly.
+    """
+    empty = pd.DataFrame()
+    out = {
+        k: empty
+        for k in (
+            "alignment",
+            "model_table",
+            "dissociation",
+            "dissociation_deconfounded",
+        )
+    }
+    if resp.empty or human_rates.empty:
+        return out
+    alignment = compute_alignment(resp, human_rates)
+    out["alignment"] = alignment
+    exp2 = compute_exp2_overview(resp, stimuli, cot_condition="no_cot")
+    if not alignment.empty and not exp2.empty:
+        model_table = build_model_table(exp2, alignment)
+        out["model_table"] = model_table
+        if not model_table.empty:
+            out["dissociation"] = compute_dissociation(model_table)
+    deconfound = compute_locking_deconfound(resp, human_rates)
+    if not deconfound.empty:
+        out["dissociation_deconfounded"] = compute_deconfounded_dissociation(deconfound)
+    return out
+
+
+@st.cache_data
+def _explorer_recompute(keep_models: tuple[str, ...]) -> dict[str, pd.DataFrame]:
+    """
+    Recompute the cheap per-model tables on the chosen model subset.
+
+    Cached on the frozen ``keep_models`` tuple. Selecting every model reproduces
+    the canonical tables, since these are the same compute functions the
+    numbered scripts run. Includes the nb05 competence/alignment chain
+    (:func:`_explorer_alignment_chain`), which is correlation-only and re-slices
+    just as cheaply.
+    """
+    resp = _explorer_canonical_responses()
+    resp = resp[resp["model_id"].isin(keep_models)].copy()
+    human_rates = _load_human_per_item()
+    stimuli = _load_stimuli()
+    empty = pd.DataFrame()
+    keys = (
+        "locking_bias",
+        "cot_effect",
+        "regime_agreement",
+        "human_corr",
+        "accuracy",
+        "choice",
+        "alignment",
+        "model_table",
+        "dissociation",
+        "dissociation_deconfounded",
+    )
+    if resp.empty:
+        return {k: empty for k in keys}
+    tables = {
+        "locking_bias": compute_bias_metrics(resp),
+        "cot_effect": compute_cot_effect(resp),
+        "regime_agreement": compute_agreement(resp),
+        "human_corr": compute_correlations(resp, human_rates)
+        if not human_rates.empty
+        else empty,
+        "accuracy": _accuracy_table(resp, ["regime", "cot_condition"]),
+        "choice": compute_choice_behavior(_prepare_choice_frame(resp)),
+    }
+    tables.update(_explorer_alignment_chain(resp, human_rates, stimuli))
+    return tables
+
+
+def _explorer_table(df: pd.DataFrame, name: str) -> None:
+    """Show a recomputed table with a download button (or a note if empty)."""
+    if df.empty:
+        st.caption("No rows for the current subset.")
+        return
+    st.dataframe(df, hide_index=True, use_container_width=True)
+    st.download_button(
+        "Download CSV",
+        df.to_csv(index=False).encode("utf-8"),
+        file_name=f"{name}_subset.csv",
+        mime="text/csv",
+        key=f"dl_expl_{name}",
+    )
+
+
+def _locking_bias_by_regime(bias: pd.DataFrame) -> pd.DataFrame:
+    """
+    Mean locked-config commitment vs chance per regime (no-CoT) — the H1
+    headline of ``nb04_findings_report`` §4 (cell 22).
+
+    ``excess_over_chance`` > 0 means errors concentrate on the *locked
+    configuration* option rather than being spread over the distractors: the
+    signature of the locking-property bias, not mere item difficulty.
+    """
+    lc = bias[
+        (bias["metric"] == "locked_config_commitment")
+        & (bias["cot_condition"] == "no_cot")
+    ]
+    if lc.empty:
+        return pd.DataFrame()
+    grouped = (
+        lc.groupby("regime")
+        .agg(
+            mean_rate=("rate", "mean"),
+            mean_chance=("chance_rate", "mean"),
+            mean_excess=("excess_over_chance", "mean"),
+            models_sig=("p_value_greater", lambda s: int((s < 0.05).sum())),
+            n_models=("model_id", "nunique"),
+        )
+        .reindex(REGIME_ORDER)
+        .dropna(how="all")
+        .reset_index()
+    )
+    grouped["regime"] = grouped["regime"].map(lambda r: REGIME_LABELS.get(r, r))
+    return grouped
+
+
+def _choice_behavior_by_regime(choice: pd.DataFrame) -> pd.DataFrame:
+    """
+    Mean choice-behavior metrics per regime (no-CoT), including the normalised
+    choice entropy — ``nb04_findings_report`` §3 (cell 15).
+
+    ``balanced_acc`` = 0.50 marks a constant-reject responder (no validity
+    discrimination); ``norm_entropy`` near 0 marks a degenerate predictor that
+    almost always picks the same option.
+    """
+    nc = choice[choice["cot_condition"] == "no_cot"]
+    cols = [
+        "answer_rate",
+        "acc_valid",
+        "acc_invalid",
+        "balanced_acc",
+        "reject_share",
+        "norm_entropy",
+    ]
+    if nc.empty:
+        return pd.DataFrame()
+    grouped = (
+        nc.groupby("regime")[cols]
+        .mean()
+        .reindex(REGIME_ORDER)
+        .dropna(how="all")
+        .reset_index()
+    )
+    grouped["regime"] = grouped["regime"].map(lambda r: REGIME_LABELS.get(r, r))
+    return grouped
+
+
+def _headline_locking_gap(exp2_native: pd.DataFrame) -> tuple[int, int, float]:
+    """
+    Count models whose native-regime accuracy gap runs in the *human* direction
+    (worse on locking than non-locking invalid items) — ``nb04`` §4 (cell 21).
+
+    Returns ``(n_human_direction, n_models_with_gap, median_gap)``.
+    """
+    if exp2_native.empty or "locking_accuracy_gap" not in exp2_native.columns:
+        return 0, 0, float("nan")
+    native = exp2_native[exp2_native["is_native_regime"]]
+    gap = native["locking_accuracy_gap"].dropna()
+    if gap.empty:
+        return 0, 0, float("nan")
+    return int((gap < 0).sum()), int(len(gap)), float(gap.median())
+
+
+def _dc_pmi_scalar(df: pd.DataFrame, mask, value_col: str, sig_col: str) -> tuple:
+    """Mean ``value_col`` and count of ``sig_col`` < .05 over the masked rows."""
+    sub = df[mask] if not df.empty else df
+    if sub.empty or value_col not in sub.columns:
+        return float("nan"), 0, 0
+    n_sig = int((sub[sig_col] < 0.05).sum()) if sig_col in sub.columns else 0
+    return float(sub[value_col].mean()), n_sig, int(len(sub))
+
+
+def _explorer_metric_cards(
+    tables: dict[str, pd.DataFrame], exp2_native: pd.DataFrame
+) -> None:
+    """Four headline metric cards mirroring the H1/H2/alignment story of nb04."""
+    bias, cot, corr = tables["locking_bias"], tables["cot_effect"], tables["human_corr"]
+    neg, n_gap, med_gap = _headline_locking_gap(exp2_native)
+    excess, n_sig, _ = _dc_pmi_scalar(
+        bias,
+        (bias.get("metric") == "locked_config_commitment")
+        & (bias.get("cot_condition") == "no_cot")
+        & (bias.get("regime") == "dc_pmi"),
+        "excess_over_chance",
+        "p_value_greater",
+    )
+    cot_diff, n_mc, _ = _dc_pmi_scalar(
+        cot,
+        (cot.get("metric") == "locked_config_commitment")
+        & (cot.get("regime") == "dc_pmi"),
+        "rate_diff",
+        "mcnemar_p_value",
+    )
+    best_r = float("nan")
+    if not corr.empty:
+        hc = corr[(corr["regime"] == "dc_pmi") & (corr["cot_condition"] == "no_cot")]
+        best_r = float(hc["pearson_r"].max()) if not hc.empty else float("nan")
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric(
+        "Human-like locking gap",
+        f"{neg} / {n_gap}" if n_gap else "—",
+        f"median {med_gap:+.0%}" if n_gap else None,
+        delta_color="off",
+        help="Native-regime models scoring worse on locking than non-locking "
+        "invalid items (Exp-2 overview; the H1 direction). nb04 §4.",
+    )
+    c2.metric(
+        "Locked-config excess (DC-PMI)",
+        f"{excess:+.1%}" if excess == excess else "—",
+        f"{n_sig} sig" if excess == excess else None,
+        delta_color="off",
+        help="Mean excess over chance on locked-config commitment, no-CoT. "
+        "> 0 = errors concentrate on the locked option. nb04 §4.",
+    )
+    c3.metric(
+        "CoT effect on bias (DC-PMI)",
+        f"{cot_diff:+.1%}" if cot_diff == cot_diff else "—",
+        f"{n_mc} sig McNemar" if cot_diff == cot_diff else None,
+        delta_color="inverse",
+        help="Mean paired change in locked-config commitment, no-CoT → CoT. "
+        "Negative = CoT reduces the bias. nb04 §6.",
+    )
+    c4.metric(
+        "Best human alignment (DC-PMI)",
+        f"r = {best_r:.2f}" if best_r == best_r else "—",
+        delta_color="off",
+        help="Highest item-level Pearson r with human accuracy, DC-PMI no-CoT. "
+        "nb04 §5.",
+    )
+
+
+def _explorer_headline(
+    tables: dict[str, pd.DataFrame],
+    resp_all: pd.DataFrame,
+    sel: list[str],
+    stimuli: pd.DataFrame,
+) -> None:
+    """
+    Highlighted key results, recomputed on the current subset, mirroring the
+    headline numbers of ``nb04_findings_report`` (§3 choice behavior/entropy,
+    §4 H1 locking bias, §5 human alignment, §6 H2 CoT effect).
+    """
+    st.markdown("### Key results")
+    st.caption(
+        "Headline numbers for the current subset, mirroring "
+        "`nb04_findings_report` (§3–§6). Same compute functions as the pipeline; "
+        "sign conventions match the notebook."
+    )
+    exp2_native = compute_exp2_overview(
+        resp_all[resp_all["model_id"].isin(sel)], stimuli, cot_condition="no_cot"
+    )
+    _explorer_metric_cards(tables, exp2_native)
+
+    left, right = st.columns(2)
+    with left:
+        st.markdown("**Locking bias — locked-config commitment (no-CoT)**")
+        lb = _locking_bias_by_regime(tables["locking_bias"])
+        if lb.empty:
+            st.caption("No locking-bias rows for this subset.")
+        else:
+            st.dataframe(
+                lb.style.format(
+                    {
+                        "mean_rate": "{:.1%}",
+                        "mean_chance": "{:.1%}",
+                        "mean_excess": "{:+.1%}",
+                    }
+                ),
+                hide_index=True,
+                use_container_width=True,
+            )
+            st.caption("`mean_excess` > 0 = errors concentrate on the locked option.")
+    with right:
+        st.markdown("**Choice behavior & entropy (no-CoT)**")
+        cb = _choice_behavior_by_regime(tables["choice"])
+        if cb.empty:
+            st.caption("No choice-behavior rows for this subset.")
+        else:
+            st.dataframe(
+                cb.style.format({c: "{:.3f}" for c in cb.columns if c != "regime"}),
+                hide_index=True,
+                use_container_width=True,
+            )
+            st.caption(
+                "`balanced_acc` = 0.50 → constant-reject (no discrimination); "
+                "`norm_entropy` → 0 → degenerate, near-constant choice."
+            )
+    st.divider()
+
+
+# ─── Results Explorer: dynamic verdicts, glossary, and question panels ─────────
+#
+# The tab leads with the organizing result of nb05_supervisor_report: because the
+# human signal here is a *bias*, a more competent model resists it and thereby
+# looks *less* human. Every view recomputes on the current subset and carries a
+# hedged verdict comparing the subset to the full-panel conclusion.
+
+
+def _explorer_verdict(
+    claim: str, *, diverges: bool, n_models: int, low_power: int = 6
+) -> None:
+    """
+    Render a hedged, subset-vs-panel verdict line.
+
+    Small subsets (``n_models`` < ``low_power``) are always flagged underpowered
+    and never given a strong claim; otherwise ``diverges`` picks a caution note
+    vs. a "consistent with the panel" caption. Wording stays conservative so a
+    filtered subset never overclaims.
+    """
+    if n_models < low_power:
+        st.caption(
+            f"⚠ Small subset (n = {n_models} models): read as indicative only. {claim}"
+        )
+    elif diverges:
+        st.warning(f"⚠ Diverges from the full panel. {claim}")
+    else:
+        st.caption(f"✓ Consistent with the full panel. {claim}")
+
+
+def _explorer_glossary() -> None:
+    """Plain-language definitions of the metrics used across the Explorer views."""
+    with st.expander("Metric glossary — what each number means", expanded=False):
+        st.markdown(
+            "- **Balanced accuracy** = ½(acc on valid + acc on invalid). "
+            "**0.50 = no discrimination** (a constant responder), regardless of the "
+            "60/78 class imbalance. This is our *competence* axis.\n"
+            "- **Reject share / normalised entropy** — fraction of answers on the "
+            "reject option, and how spread the choices are (0 = always one option, "
+            "1 = uniform). Raw-logprob sits near reject 0.97 / entropy 0.03 "
+            "(constant-reject); that is why its accuracy is not a reasoning read-out.\n"
+            "- **Direction** (Spearman ρ) — do the items the model finds hard match "
+            "the items humans find hard? A *rank* correlation, so it cannot be forced "
+            "by raw accuracy level.\n"
+            "- **Level** (RMSE / mean signed gap) — is the model's *rate* near the "
+            "paper-anchored human rate (Exp-2 invalid ≈ 25%)? A positive signed gap = "
+            "the model beats the biased human (less human-like).\n"
+            "- **Signature** (locked-config commitment) — when it errs, does it pick "
+            "the *locked configuration* (the human 'going round in circles' lure)?\n"
+            "- **Excess over chance** — commitment minus the family's uniform rate; "
+            "> 0 means errors concentrate on the lure, not spread over distractors.\n"
+            "- **Odds ratio (OR)** — from a mixed-effects logistic fit; OR < 1 on "
+            "locking = the human direction. **McNemar** tests a paired change.\n"
+            "- **Deconfounding** — competence and level share invalid-item accuracy "
+            "by construction; the deconfounded ρ re-measures them on *disjoint* items, "
+            "so a surviving correlation cannot be that artifact."
+        )
+
+
+# ── Plotly figure builders (each reads a recomputed frame, returns a styled fig) ──
+
+
+def _fig_competence_alignment(
+    model_table: pd.DataFrame, regime: str, component: str
+) -> go.Figure | None:
+    """Scatter: competence (x) vs one alignment sense (y), one dot per model."""
+    sub = (
+        model_table[model_table["regime"] == regime]
+        .dropna(subset=["balanced_acc", component])
+        .copy()
+    )
+    if sub.empty:
+        return None
+    sub["model"] = sub["model_id"].map(_short_model)
+    sub["kind"] = sub["is_instruct"].map(lambda b: "instruct" if bool(b) else "base")
+    fallback = (
+        float(sub["n_params_b"].median()) if sub["n_params_b"].notna().any() else 8.0
+    )
+    sub["size_plot"] = sub["n_params_b"].fillna(fallback).clip(lower=0.5)
+    fig = px.scatter(
+        sub,
+        x="balanced_acc",
+        y=component,
+        color="family",
+        symbol="kind",
+        size="size_plot",
+        size_max=22,
+        hover_name="model",
+        hover_data={"n_params_b": True, "size_plot": False},
+        trendline="ols",
+        trendline_scope="overall",
+        trendline_color_override=SYS_GRAY,
+        labels={"balanced_acc": "Competence (balanced accuracy)", component: component},
+    )
+    fig.add_vline(x=0.5, line_dash="dot", line_color=HAIRLINE)
+    return _style_fig(fig)
+
+
+def _fig_three_senses(alignment: pd.DataFrame) -> tuple[go.Figure | None, pd.DataFrame]:
+    """Faceted bars of the three human-likeness senses per regime (headline cell)."""
+    head = alignment[
+        (alignment["cot_condition"] == "no_cot")
+        & (alignment["experiment"] == 2)
+        & (alignment["inference_family"] == "circle_conclusion")
+    ]
+    if head.empty:
+        return None, pd.DataFrame()
+    senses = {
+        "Direction (ρ ↑ human)": "spearman_rho",
+        "Level (signed gap →0)": "mean_signed_gap",
+        "Signature (commit ↑ human)": "locking_commitment_rate",
+    }
+    rows = [
+        {
+            "sense": label,
+            "regime": REGIME_LABELS.get(regime, regime),
+            "value": float(part[col].mean()),
+        }
+        for label, col in senses.items()
+        for regime, part in head.groupby("regime")
+    ]
+    long = pd.DataFrame(rows)
+    order = [REGIME_LABELS.get(r, r) for r in REGIME_ORDER]
+    fig = px.bar(
+        long,
+        x="regime",
+        y="value",
+        color="regime",
+        facet_col="sense",
+        category_orders={"regime": order, "sense": list(senses)},
+    )
+    # The three senses live on different scales (ρ, signed gap, commitment rate),
+    # so each facet gets its own y-axis: unmatch the ranges and show every
+    # facet's tick labels (px hides all but the leftmost by default).
+    fig.update_yaxes(matches=None, showticklabels=True)
+    fig.for_each_annotation(lambda a: a.update(text=a.text.split("=")[-1]))
+    fig.update_layout(showlegend=False)
+    return _style_fig(fig), long
+
+
+def _fig_scaling_curve(
+    model_table: pd.DataFrame, regime: str, metric: str
+) -> go.Figure | None:
+    """Line-per-family curve of a metric vs nominal size (log x)."""
+    sub = (
+        model_table[model_table["regime"] == regime]
+        .dropna(subset=["n_params_b", metric])
+        .copy()
+    )
+    if sub.empty:
+        return None
+    sub["model"] = sub["model_id"].map(_short_model)
+    fig = px.line(
+        sub.sort_values("n_params_b"),
+        x="n_params_b",
+        y=metric,
+        color="family",
+        markers=True,
+        hover_name="model",
+        log_x=True,
+        labels={"n_params_b": "nominal size (B, log)", metric: metric},
+    )
+    return _style_fig(fig)
+
+
+def _fig_paired_slopes(pairs: pd.DataFrame, metric_label: str) -> go.Figure | None:
+    """Connected base→instruct slopes, one line per matched pair."""
+    if pairs.empty:
+        return None
+    long = pairs.melt(
+        id_vars=["pair", "delta"],
+        value_vars=["base", "instruct"],
+        var_name="stage",
+        value_name="value",
+    )
+    long["change"] = np.where(
+        long["delta"] > 0, "↑ under instruct", "↓/= under instruct"
+    )
+    fig = px.line(
+        long,
+        x="stage",
+        y="value",
+        line_group="pair",
+        color="change",
+        markers=True,
+        hover_name="pair",
+        category_orders={"stage": ["base", "instruct"]},
+        color_discrete_map={
+            "↑ under instruct": SYS_RED,
+            "↓/= under instruct": SYS_GRAY,
+        },
+        labels={"value": metric_label, "stage": ""},
+    )
+    return _style_fig(fig)
+
+
+def _fig_item_human_llm(item_df: pd.DataFrame) -> tuple[go.Figure | None, float]:
+    """Scatter of panel-mean LLM accuracy vs human accuracy, per Exp-2 item."""
+    if item_df.empty:
+        return None, float("nan")
+    from scipy.stats import spearmanr
+
+    rho = float(spearmanr(item_df["human"], item_df["llm"]).statistic)
+    plot = item_df.assign(
+        kind=np.where(item_df["is_locking"], "locking-invalid", "other")
+    )
+    fig = px.scatter(
+        plot,
+        x="human",
+        y="llm",
+        color="kind",
+        hover_name="item_id",
+        color_discrete_map={"locking-invalid": SYS_RED, "other": SYS_GRAY},
+        labels={"human": "human accuracy (Exp 2)", "llm": "panel-mean LLM accuracy"},
+    )
+    fig.add_shape(
+        type="line", x0=0, y0=0, x1=1, y1=1, line=dict(color=HAIRLINE, dash="dot")
+    )
+    return _style_fig(fig), rho
+
+
+def _fig_forest(forest_df: pd.DataFrame, title: str) -> go.Figure | None:
+    """Horizontal OR ± CI forest (log x, reference line at OR = 1)."""
+    d = forest_df.dropna(subset=["odds_ratio", "or_lo", "or_hi"])
+    if d.empty:
+        return None
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            x=d["odds_ratio"],
+            y=d["label"],
+            mode="markers",
+            error_x=dict(
+                type="data",
+                symmetric=False,
+                array=d["or_hi"] - d["odds_ratio"],
+                arrayminus=d["odds_ratio"] - d["or_lo"],
+            ),
+            marker=dict(color=ACCENT, size=9),
+        )
+    )
+    fig.add_vline(x=1.0, line_dash="dash", line_color=INK)
+    fig.update_xaxes(type="log", title="odds ratio (log scale)")
+    fig.update_layout(title=title, height=max(240, 34 * len(d)))
+    return _style_fig(fig)
+
+
+# ── subset frames for the cheap panels ──
+
+
+def _commitment_pairs(items: pd.DataFrame, regime: str) -> pd.DataFrame:
+    """Per matched base→instruct pair: no-CoT locked-config commitment rate."""
+    rate = (
+        items[(items["cot_condition"] == "no_cot") & (items["regime"] == regime)]
+        .groupby(["family", "generation", "n_params_b", "is_instruct"])[
+            "locked_config_commitment"
+        ]
+        .mean()
+        .reset_index(name="rate")
+    )
+    rows: list[dict] = []
+    for (fam, gen, size), grp in rate.groupby(["family", "generation", "n_params_b"]):
+        base = grp[~grp["is_instruct"].astype(bool)]["rate"]
+        inst = grp[grp["is_instruct"].astype(bool)]["rate"]
+        if len(base) == 1 and len(inst) == 1:
+            rows.append(
+                {
+                    "pair": f"{fam}·{gen}·{size:g}B",
+                    "base": float(base.iloc[0]),
+                    "instruct": float(inst.iloc[0]),
+                }
+            )
+    pairs = pd.DataFrame(rows)
+    if not pairs.empty:
+        pairs["delta"] = pairs["instruct"] - pairs["base"]
+    return pairs
+
+
+def _item_divergence_frame(
+    resp: pd.DataFrame, humans: pd.DataFrame, regime: str, cot: str
+) -> pd.DataFrame:
+    """Panel-mean LLM per-item accuracy vs human accuracy on the Exp-2 items."""
+    d = resp[(resp["regime"] == regime) & (resp["cot_condition"] == cot)].copy()
+    if d.empty:
+        return pd.DataFrame()
+    d["is_correct"] = d["correct_bool"].map(
+        lambda v: 1.0 if v is True or str(v) == "True" else 0.0
+    )
+    d = d[d["predicted_index"].notna()]
+    llm = d.groupby("item_id")["is_correct"].mean().rename("llm")
+    h2 = humans[humans["experiment"] == 2][["item_id", "accuracy", "is_locking"]]
+    joined = h2.merge(llm, on="item_id", how="inner").rename(
+        columns={"accuracy": "human"}
+    )
+    if joined.empty:
+        return joined
+    joined["is_locking"] = (
+        joined["is_locking"]
+        .astype(str)
+        .str.strip()
+        .str.lower()
+        .isin({"true", "1", "1.0"})
+    )
+    return joined
+
+
+@st.cache_data
+def _explorer_commitment_items(keep_models: tuple[str, ...]) -> pd.DataFrame:
+    """``src/26.build_commitment_items`` on the subset (cheap; drives panel D)."""
+    resp = _explorer_canonical_responses()
+    resp = resp[resp["model_id"].isin(keep_models)]
+    if resp.empty:
+        return pd.DataFrame()
+    mod = _load_pipeline_module("26_bias_moderators", "bias_moderators")
+    return mod.build_commitment_items(resp)
+
+
+# ── on-demand heavy (mixed-effects) fits ──
+
+
+@st.cache_data(show_spinner="Fitting mixed-effects models on the subset…")
+def _explorer_heavy_fits(keep_models: tuple[str, ...]) -> dict[str, object]:
+    """
+    Slow variational-GLM / mixed-model fits on the subset, run only on request.
+
+    Wraps each source in try/except so a small or degenerate subset yields a
+    friendly skip message rather than a traceback. ``src/28`` (confidence×locking)
+    needs per-model raw logprob dirs and is not re-sliced here — its canonical
+    table is shown for reference by the renderer.
+    """
+    resp = _explorer_canonical_responses()
+    resp = resp[resp["model_id"].isin(keep_models)].copy()
+    human = _load_human_per_item()
+    stimuli = _load_stimuli()
+    out: dict[str, object] = {}
+    try:
+        m06b = _load_pipeline_module(
+            "06b_phase1_locking_contrast", "phase1_locking_contrast"
+        )
+        summary, _ = m06b.compute_locking_contrast(resp)
+        out["locking_or"] = summary
+    except Exception as exc:  # noqa: BLE001
+        out["locking_or_error"] = f"{type(exc).__name__}: {exc}"
+    try:
+        m26 = _load_pipeline_module("26_bias_moderators", "bias_moderators")
+        items = m26.build_commitment_items(resp)
+        exp2 = compute_exp2_overview(resp, stimuli, cot_condition="no_cot")
+        out["moderators_item"] = m26.fit_item_moderators(items)
+        out["moderators_ols"] = m26.fit_model_ols(exp2)
+        out["moderators_paired"] = m26.paired_base_instruct(items)
+    except Exception as exc:  # noqa: BLE001
+        out["moderators_error"] = f"{type(exc).__name__}: {exc}"
+    try:
+        features = (
+            pd.read_csv(REASONING_FEATURES_PATH)
+            if REASONING_FEATURES_PATH.exists()
+            else pd.DataFrame()
+        )
+        if not features.empty and not human.empty:
+            m27 = _load_pipeline_module("27_response_effort", "response_effort")
+            frame = m27.build_effort_frame(features, resp, human)
+            out["effort_within_item"] = m27.fit_within_item(
+                frame, exclude_truncated=False
+            )
+    except Exception as exc:  # noqa: BLE001
+        out["effort_error"] = f"{type(exc).__name__}: {exc}"
+    return out
+
+
+def _forest_from(
+    coef_df: pd.DataFrame, label_cols: list[str], log_ci: bool
+) -> pd.DataFrame:
+    """Assemble a forest frame (label, odds_ratio, or_lo, or_hi) from a fit table.
+
+    ``log_ci`` picks the CI columns: ``coef_ci_*`` (log-odds, src/06b) exponentiated,
+    vs. ``ci_*`` (already log-odds in src/26/27) exponentiated the same way.
+    """
+    lo_col, hi_col = (
+        ("coef_ci_lower", "coef_ci_upper") if log_ci else ("ci_lower", "ci_upper")
+    )
+    d = coef_df.dropna(subset=["odds_ratio", lo_col, hi_col]).copy()
+    if d.empty:
+        return d
+    d["or_lo"] = np.exp(d[lo_col])
+    d["or_hi"] = np.exp(d[hi_col])
+    d["label"] = d[label_cols].astype(str).agg(" · ".join, axis=1)
+    return d[["label", "odds_ratio", "or_lo", "or_hi"]]
+
+
+def _render_heavy_fits(fits: dict[str, object]) -> None:
+    """Render the on-demand fit outputs as forest plots + tables (+ skip notes)."""
+    lor = fits.get("locking_or")
+    if isinstance(lor, pd.DataFrame) and not lor.empty and "odds_ratio" in lor:
+        lor = lor.assign(
+            cot_label=lor["cot_condition"].map(lambda c: COT_LABELS.get(c, c))
+        )
+        lor = lor.assign(
+            regime_label=lor["regime"].map(lambda r: REGIME_LABELS.get(r, r))
+        )
+        forest = _forest_from(lor, ["regime_label", "cot_label"], log_ci=True)
+        fig = _fig_forest(forest, "H1 locking odds ratio (OR < 1 = human bias)")
+        if fig is not None:
+            st.plotly_chart(fig, use_container_width=True)
+    if fits.get("locking_or_error"):
+        st.caption(f"Locking OR skipped — {fits['locking_or_error']}")
+
+    mi = fits.get("moderators_item")
+    if isinstance(mi, pd.DataFrame) and not mi.empty:
+        key = mi[mi["term"].isin(["is_instruct_int", "log_n_params"])].copy()
+        if not key.empty:
+            key["regime_label"] = key["regime"].map(lambda r: REGIME_LABELS.get(r, r))
+            forest = _forest_from(key, ["regime_label", "term"], log_ci=False)
+            fig = _fig_forest(forest, "Bias moderators OR (locked-config commitment)")
+            if fig is not None:
+                st.plotly_chart(fig, use_container_width=True)
+        st.markdown("**Item-GLM moderators (table27)**")
+        st.dataframe(mi, hide_index=True, use_container_width=True)
+    if fits.get("moderators_error"):
+        st.caption(f"Moderators skipped — {fits['moderators_error']}")
+    mp = fits.get("moderators_paired")
+    if isinstance(mp, pd.DataFrame) and not mp.empty:
+        st.markdown("**Paired base→instruct (Wilcoxon)**")
+        st.dataframe(mp, hide_index=True, use_container_width=True)
+
+    eff = fits.get("effort_within_item")
+    if isinstance(eff, pd.DataFrame) and not eff.empty:
+        st.markdown(
+            "**Within-item: length ↔ correctness (table28; OR < 1 = longer→wrong)**"
+        )
+        st.dataframe(eff, hide_index=True, use_container_width=True)
+    if fits.get("effort_error"):
+        st.caption(f"Effort fit skipped — {fits['effort_error']}")
+
+    t29 = _load_table("table29_confidence_locking.csv")
+    if not t29.empty:
+        st.markdown(
+            "**Confidence × locking (table29 — canonical panel, not re-sliced)**"
+        )
+        st.caption(
+            "Needs per-model raw logprob dirs; shown at panel level for reference."
+        )
+        st.dataframe(t29, hide_index=True, use_container_width=True)
+
+
+# ── question panels ──
+
+
+def _competence_verdict(
+    diss: pd.DataFrame,
+    diss_dec: pd.DataFrame,
+    regime: str,
+    component: str,
+    n_models: int,
+) -> None:
+    """The dynamic verdict under the competence-vs-human-likeness scatter."""
+    if component == "locking_commitment_rate":
+        _explorer_verdict(
+            "Signature view: y is the locked-config commitment itself (the H1 lure). "
+            "Higher-competence models committing *more* is the nb05 tension — bigger "
+            "is not less biased.",
+            diverges=False,
+            n_models=n_models,
+        )
+        return
+    row = (
+        diss[(diss["regime"] == regime) & (diss["component"] == component)]
+        if not diss.empty
+        else pd.DataFrame()
+    )
+    if row.empty:
+        st.caption("Panel dissociation ρ is not defined for this cell.")
+        return
+    rho = float(row["panel_spearman_rho"].iloc[0])
+    p = float(row["panel_spearman_p"].iloc[0])
+    n = int(row["n_models"].iloc[0])
+    claim = (
+        f"Competence↔alignment: panel Spearman ρ = {rho:+.2f} (p = {p:.2g}, n = {n})."
+    )
+    if component == "spearman_rho":
+        diverges = bool(p < 0.05 and abs(rho) >= 0.4)
+        claim += (
+            " Full panel ≈ 0: scale does not align models with the human item-ordering."
+            if not diverges
+            else " This subset shows a competence↔ordering link the full panel does not."
+        )
+    else:
+        diverges = False
+        claim += " Level shares variance with competence by construction."
+        if isinstance(diss_dec, pd.DataFrame) and not diss_dec.empty:
+            dr = diss_dec[diss_dec["regime"] == regime]
+            if not dr.empty:
+                claim += (
+                    f" Deconfounded (disjoint items): ρ = "
+                    f"{float(dr['panel_spearman_rho'].iloc[0]):+.2f} "
+                    f"(p = {float(dr['panel_spearman_p'].iloc[0]):.2g})."
+                )
+    _explorer_verdict(claim, diverges=diverges, n_models=n_models)
+
+
+def _panel_competence(tables: dict[str, pd.DataFrame], n_models: int) -> None:
+    st.markdown("### Does competence buy human-likeness?")
+    st.caption(
+        "nb05 §1. Each dot is a model: x = competence (balanced accuracy), y = one "
+        "sense of human-likeness. If competence bought human-likeness the cloud would "
+        "trend up; on the full panel the *direction* sense is flat (ρ ≈ 0)."
+    )
+    mt = tables.get("model_table", pd.DataFrame())
+    if mt.empty:
+        st.info("No competence/alignment rows for this subset (needs the human join).")
+        return
+    regimes = [r for r in REGIME_ORDER if r in set(mt["regime"])]
+    comp_opts = [
+        ("spearman_rho", "Direction (item-ordering ρ)"),
+        ("locking_commitment_rate", "Signature (locked-config commitment)"),
+        ("mean_signed_gap", "Level (signed gap to human)"),
+        ("rmse_to_human", "Level (RMSE to human)"),
+    ]
+    c1, c2 = st.columns(2)
+    regime = c1.selectbox(
+        "Scoring regime",
+        regimes,
+        index=regimes.index("verbalized_fc") if "verbalized_fc" in regimes else 0,
+        format_func=lambda r: REGIME_LABELS.get(r, r),
+        key="expl_ca_regime",
+    )
+    comp_label = c2.selectbox(
+        "Human-likeness sense", [lbl for _, lbl in comp_opts], key="expl_ca_comp"
+    )
+    component = next(c for c, lbl in comp_opts if lbl == comp_label)
+    fig = _fig_competence_alignment(mt, regime, component)
+    if fig is None:
+        st.info("Not enough models with both axes defined in this cell.")
+        return
+    st.plotly_chart(fig, use_container_width=True)
+    _competence_verdict(
+        tables.get("dissociation", pd.DataFrame()),
+        tables.get("dissociation_deconfounded", pd.DataFrame()),
+        regime,
+        component,
+        n_models,
+    )
+
+
+def _panel_three_senses(tables: dict[str, pd.DataFrame], n_models: int) -> None:
+    st.markdown("### What does 'human-like' mean here?")
+    st.caption(
+        "nb05 §2. Three separable senses; a subset can score well on one and badly on "
+        "another. DC-PMI is the regime that carries a real direction signal."
+    )
+    fig, long = _fig_three_senses(tables.get("alignment", pd.DataFrame()))
+    if fig is None:
+        st.info("No headline-cell alignment rows for this subset.")
+        return
+    st.plotly_chart(fig, use_container_width=True)
+    direction = long[long["sense"].str.startswith("Direction")]
+    if not direction.empty:
+        best = direction.loc[direction["value"].idxmax()]
+        claim = (
+            f"Best item-ordering alignment here: {best['regime']} "
+            f"(mean ρ = {best['value']:+.2f}). On the full panel DC-PMI leads; "
+            "raw-logprob is degenerate (constant-reject)."
+        )
+        diverges = not str(best["regime"]).lower().startswith("dc")
+        _explorer_verdict(claim, diverges=diverges, n_models=n_models)
+
+
+def _panel_scaling(tables: dict[str, pd.DataFrame], n_models: int) -> None:
+    st.markdown("### Does scale change the conclusion?")
+    st.caption(
+        "nb05 §3 / nb04 Q4. Competence tends to rise with size; human-likeness (the "
+        "direction sense) tends to stay flat."
+    )
+    mt = tables.get("model_table", pd.DataFrame())
+    if mt.empty:
+        st.info("No per-model rows for this subset.")
+        return
+    regimes = [r for r in REGIME_ORDER if r in set(mt["regime"])]
+    metric_opts = [
+        ("balanced_acc", "Competence (balanced accuracy)"),
+        ("locking_accuracy_gap", "Locking accuracy gap"),
+        ("spearman_rho", "Direction alignment (ρ)"),
+    ]
+    c1, c2 = st.columns(2)
+    regime = c1.selectbox(
+        "Regime",
+        regimes,
+        format_func=lambda r: REGIME_LABELS.get(r, r),
+        key="expl_scale_regime",
+    )
+    metric_label = c2.selectbox(
+        "Metric", [lbl for _, lbl in metric_opts], key="expl_scale_metric"
+    )
+    metric = next(m for m, lbl in metric_opts if lbl == metric_label)
+    fig = _fig_scaling_curve(mt, regime, metric)
+    if fig is None:
+        st.info("Not enough sized models in this cell.")
+        return
+    st.plotly_chart(fig, use_container_width=True)
+    sub = mt[mt["regime"] == regime].dropna(subset=["n_params_b", metric])
+    if sub["n_params_b"].nunique() >= 3:
+        from scipy.stats import spearmanr
+
+        rho = float(spearmanr(sub["n_params_b"], sub[metric]).statistic)
+        claim = (
+            f"Spearman(size, {metric}) = {rho:+.2f} across "
+            f"{sub['model_id'].nunique()} sized models."
+        )
+        _explorer_verdict(claim, diverges=False, n_models=n_models)
+
+
+def _panel_moderators_live(sel: list[str], n_models: int) -> None:
+    st.markdown("### What shifts the bias? Instruction tuning")
+    st.caption(
+        "nb05 §5 / nb04 Q6. Each line is a matched base→instruct pair on the "
+        "locked-config commitment rate (no-CoT). The full panel finds tuning "
+        "*increases* the human-like lure."
+    )
+    items = _explorer_commitment_items(tuple(sorted(sel)))
+    if items.empty:
+        st.info("No locking-item commitments for this subset.")
+        return
+    regimes = [r for r in REGIME_ORDER if r in set(items["regime"])]
+    regime = st.selectbox(
+        "Regime",
+        regimes,
+        index=regimes.index("verbalized_fc") if "verbalized_fc" in regimes else 0,
+        format_func=lambda r: REGIME_LABELS.get(r, r),
+        key="expl_pair_regime",
+    )
+    pairs = _commitment_pairs(items, regime)
+    fig = _fig_paired_slopes(pairs, "locked-config commitment")
+    if fig is None:
+        st.info("No complete base→instruct pairs in this subset / regime.")
+        return
+    st.plotly_chart(fig, use_container_width=True)
+    up = int((pairs["delta"] > 0).sum())
+    n_pairs = len(pairs)
+    claim = (
+        f"{up}/{n_pairs} pairs commit *more* under instruction tuning "
+        f"(mean Δ = {pairs['delta'].mean():+.2f}). Panel: tuning increases the bias."
+    )
+    _explorer_verdict(claim, diverges=up < n_pairs / 2, n_models=n_pairs)
+
+
+def _panel_item_divergence(resp_all: pd.DataFrame, sel: list[str]) -> None:
+    st.markdown("##### Where do models and humans diverge? (item level)")
+    st.caption(
+        "nb04 §5 / Q7. Panel-mean LLM accuracy vs human accuracy per Exp-2 item; red = "
+        "the locking-invalid items. Points far below the diagonal are items humans fail "
+        "but models solve."
+    )
+    humans = _load_human_per_item()
+    if humans.empty:
+        st.caption("Human per-item rates not available.")
+        return
+    c1, c2 = st.columns(2)
+    regime = c1.selectbox(
+        "Regime",
+        list(REGIME_ORDER),
+        format_func=lambda r: REGIME_LABELS.get(r, r),
+        key="expl_item_regime",
+    )
+    cot = c2.radio(
+        "CoT",
+        ["no_cot", "cot"],
+        horizontal=True,
+        key="expl_item_cot",
+        format_func=lambda c: COT_LABELS.get(c, c),
+    )
+    item_df = _item_divergence_frame(
+        resp_all[resp_all["model_id"].isin(sel)], humans, regime, cot
+    )
+    fig, rho = _fig_item_human_llm(item_df)
+    if fig is None:
+        st.caption("No overlapping items for this cell.")
+        return
+    st.plotly_chart(fig, use_container_width=True)
+    st.caption(
+        f"Spearman ρ (LLM vs human item accuracy) = {rho:+.2f} over {len(item_df)} items."
+    )
+
+
+def _explorer_detailed_tables(
+    tables: dict[str, pd.DataFrame],
+    resp_all: pd.DataFrame,
+    sel: list[str],
+    stimuli: pd.DataFrame,
+) -> None:
+    """The existing per-model detail tables, kept below the question panels."""
+    with st.expander("Detailed per-model tables (CSV download)", expanded=False):
+        st.markdown("##### Accuracy by regime × CoT")
+        acc = tables["accuracy"]
+        if not acc.empty:
+            st.dataframe(acc, hide_index=True, use_container_width=True)
+            chart = acc.assign(
+                cell=acc["regime"] + " · " + acc["cot_condition"]
+            ).set_index("cell")["accuracy"]
+            st.bar_chart(chart)
+
+        st.markdown("##### Experiment-2 per-model overview (table21)")
+        cot_choice = st.radio(
+            "CoT condition",
+            ["no_cot", "cot"],
+            horizontal=True,
+            key="expl_cot",
+            format_func=lambda c: COT_LABELS.get(c, c),
+        )
+        exp2 = compute_exp2_overview(
+            resp_all[resp_all["model_id"].isin(sel)], stimuli, cot_condition=cot_choice
+        )
+        _explorer_table(exp2, "table21_exp2_model_overview")
+
+        st.markdown("##### Locking bias (table02)")
+        _explorer_table(tables["locking_bias"], "table02_phase1_locking_bias")
+        st.markdown("##### CoT effect (table04)")
+        _explorer_table(tables["cot_effect"], "table04_phase2_cot_effect")
+        st.markdown("##### Regime agreement (table03)")
+        _explorer_table(tables["regime_agreement"], "table03_phase1_regime_agreement")
+        st.markdown("##### Human–LLM correlation (table05)")
+        _explorer_table(tables["human_corr"], "table05_human_llm_correlation")
+        st.markdown("##### Choice behavior & entropy (table24)")
+        _explorer_table(tables["choice"], "table24_choice_distribution")
+
+
+def _panel_heavy(sel: list[str], n_models: int) -> None:
+    st.markdown("### Model fits (mixed-effects) — on demand")
+    st.caption(
+        "Slow variational-GLM / mixed-model fits (nb04 §4/§7, nb05 §5): the H1 locking "
+        "OR, the instruction-tuning & size moderators, and the within-item length "
+        "effect. They recompute only when you ask, and skip gracefully on small or "
+        "degenerate subsets."
+    )
+    if not st.button(
+        "Recompute model fits for this subset (slow)", key="expl_heavy_btn"
+    ):
+        st.caption(
+            "Not yet computed for this subset. The canonical panel-level fits remain "
+            "in the Statistical Results tab."
+        )
+        return
+    fits = _explorer_heavy_fits(tuple(sorted(sel)))
+    _render_heavy_fits(fits)
+
+
+def _tab_results_explorer(stimuli: pd.DataFrame) -> None:
+    st.subheader("Results Explorer — answer the nb04 / nb05 questions on any subset")
+    st.caption(
+        "Re-slice the analyses by model, size, family, generation, and access, and "
+        "watch the conclusions move. Same compute functions as the pipeline — these "
+        "are ad-hoc re-slices, **not** the canonical published tables. Pinned to the "
+        f"canonical `{DEFAULT_SOURCE}` bucket."
+    )
+    _explorer_glossary()
+    resp_all = _explorer_canonical_responses()
+    if resp_all.empty:
+        st.info("No canonical Phase-1 responses loaded.")
+        return
+    present = sorted(resp_all["model_id"].dropna().unique())
+    sel = _model_subset_picker(present, "expl")
+    if not sel:
+        st.info("Select at least one model.")
+        return
+    n_models = len(sel)
+    st.markdown(f"**{n_models} / {len(present)} models** in the current subset.")
+    tables = _explorer_recompute(tuple(sorted(sel)))
+
+    st.info(
+        "**How to read this tab.** The *full panel* is every model in the canonical "
+        "`raw-tok1024` bucket, the same set nb04 and nb05 were computed on; it is the "
+        "reference the published conclusions rest on. Each view below recomputes its "
+        "metric on the models you select above, then compares that subset to the full "
+        "panel with a one-line verdict:\n\n"
+        "- **✓ Consistent with the full panel**: the subset reproduces the panel's "
+        "conclusion.\n"
+        "- **⚠ Diverges from the full panel**: the subset flips the sign or the "
+        "significance of the effect, so the conclusion does not hold on this slice.\n"
+        "- **⚠ Small subset (n < 6 models)**: too few models to trust, read as "
+        "indicative only.\n\n"
+        "So the question is never only *what is the number* but *does the panel-level "
+        "conclusion survive on this slice* (say, one family, or only the large models)."
+    )
+
+    _panel_competence(tables, n_models)
+    st.divider()
+    _panel_three_senses(tables, n_models)
+    st.divider()
+    _panel_scaling(tables, n_models)
+    st.divider()
+    _panel_moderators_live(sel, n_models)
+    st.divider()
+
+    st.markdown("### H1 / H2 headline & item-level view")
+    _explorer_headline(tables, resp_all, sel, stimuli)
+    _panel_item_divergence(resp_all, sel)
+    st.divider()
+    _explorer_detailed_tables(tables, resp_all, sel, stimuli)
+    st.divider()
+    _panel_heavy(sel, n_models)
+
+
 # ─── main ────────────────────────────────────────────────────────────────────
 
 
@@ -4656,7 +7565,11 @@ def main() -> None:
 
     # Provenance badge: are human-adjudicated answers feeding the analysis?
     src_counts = responses.get("answer_source")
-    n_human = int(src_counts.isin(["human_confirmed", "human_corrected"]).sum()) if src_counts is not None else 0
+    n_human = (
+        int(src_counts.isin(["human_confirmed", "human_corrected"]).sum())
+        if src_counts is not None
+        else 0
+    )
     if n_human:
         n_corrected = int((responses["answer_source"] == "human_corrected").sum())
         st.markdown(
@@ -4669,7 +7582,9 @@ def main() -> None:
         )
     else:
         st.markdown(
-            _pill("Dependent variable: automatic parser (no human overlay yet)", SYS_GRAY),
+            _pill(
+                "Dependent variable: automatic parser (no human overlay yet)", SYS_GRAY
+            ),
             unsafe_allow_html=True,
         )
 
@@ -4679,12 +7594,20 @@ def main() -> None:
     # choice pinned to the canonical Phase-1 source. Parse Audit / Item Browser
     # (labelling workflows) and the Figures gallery are local-only.
     if public:
+        # `filtered` already follows the Panel toggle (the sidebar cascade
+        # applied it). Re-derive the same pin here for the tabs that bypass the
+        # cascade and take the unfiltered table.
+        panel_source = _panel_source(responses)
+        resp_panel = responses
+        resp_local = responses
         if "source" in responses.columns:
-            responses = responses[responses["source"] == DEFAULT_SOURCE]
-        tab_overview, tab_mo, tab_stats, tab_raw, tab_vis = st.tabs(
+            resp_panel = responses[responses["source"] == panel_source]
+            resp_local = responses[responses["source"] == DEFAULT_SOURCE]
+        tab_overview, tab_mo, tab_choice, tab_stats, tab_raw, tab_vis = st.tabs(
             [
                 "Overview",
                 "Model Overview (Exp 2)",
+                "Choice dist. (Exp 2)",
                 "Statistical Results",
                 "Raw Inspector",
                 "Vision (Exp 4)",
@@ -4694,21 +7617,51 @@ def main() -> None:
             _tab_overview(filtered, human_agg)
         with tab_mo:
             _tab_model_overview(filtered, stimuli)
+        with tab_choice:
+            _tab_exp2_choice(panel_source)
         with tab_stats:
-            _tab_statistics(responses, stimuli)
+            # P2: pinned to the local bucket regardless of the Panel toggle.
+            # Every fit here is GLM-backed and takes log-parameter-count as a
+            # covariate; frontier rows carry n_params_b=NaN, so the models
+            # would either drop every hosted row or fit a covariate that does
+            # not exist. A frontier GLM needs its own specification, not this
+            # one pointed at other data.
+            if panel_source != DEFAULT_SOURCE:
+                st.info(
+                    "Statistical Results are pinned to the **local** panel. The "
+                    "fits take parameter count as a covariate, which hosted "
+                    "models do not publish; the frontier tier needs its own "
+                    "model specification rather than this one re-pointed."
+                )
+            _tab_statistics(resp_local, stimuli)
         with tab_raw:
-            _tab_raw(responses)
+            _tab_raw(resp_panel)
         with tab_vis:
             _tab_vision()
         return
 
-    tab1, tab_mo, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs(
+    (
+        tab1,
+        tab_mo,
+        tab_choice,
+        tab2,
+        tab_rzn,
+        tab3,
+        tab4,
+        tab_expl,
+        tab5,
+        tab6,
+        tab7,
+    ) = st.tabs(
         [
             "Overview",
             "Model Overview (Exp 2)",
+            "Choice dist. (Exp 2)",
             "Parse Audit",
+            "Reasoning Audit",
             "Item Browser",
             "Statistical Results",
+            "Results Explorer",
             "Figures",
             "Raw Inspector",
             "Vision (Exp 4)",
@@ -4718,12 +7671,18 @@ def main() -> None:
         _tab_overview(filtered, human_agg)
     with tab_mo:
         _tab_model_overview(filtered, stimuli)
+    with tab_choice:
+        _tab_exp2_choice(_choice_tab_source(filtered))
     with tab2:
         _tab_parse_audit(filtered, stimuli)
+    with tab_rzn:
+        _tab_reasoning_audit(stimuli)
     with tab3:
         _tab_item_browser(filtered, stimuli)
     with tab4:
         _tab_statistics(responses, stimuli)
+    with tab_expl:
+        _tab_results_explorer(stimuli)
     with tab5:
         _tab_figures()
     with tab6:

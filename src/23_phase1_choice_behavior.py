@@ -29,7 +29,13 @@ Per ``(model_id, regime, cot_condition, inference_family)`` it reports:
   a degenerate predictor has entropy near 0);
 - ``share_opt0`` .. ``share_opt4`` — the full per-option distribution
   among answered items (``share_opt4`` is NaN for the 4-option
-  point-conclusion family).
+  point-conclusion family);
+- ``n_nonreject`` / ``nonreject_chi2`` / ``nonreject_chi2_p`` /
+  ``nonreject_modal_position`` / ``nonreject_modal_share`` — the N7 residual
+  position control (2026-07-07 methodology entry, sub-decision g): a chi-square
+  goodness-of-fit of the **non-reject** predictions against a uniform
+  distribution over the non-reject positions. A significant result means a
+  residual early/late-option bias beyond the reject preference.
 
 Family separation is enforced (circle_conclusion = 5 options and
 point_conclusion = 4 options are never pooled; see
@@ -58,6 +64,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from scipy.stats import chisquare
 
 from src.config import FIGURES, ROOT, TABLES
 from src.plotting import REGIME_LABELS, set_default_style
@@ -121,6 +128,47 @@ def _accuracy(answered: pd.DataFrame, validity: str) -> float:
     return float(sub["is_correct"].mean()) if len(sub) else float("nan")
 
 
+def _position_bias(answered: pd.DataFrame, reject_idx: int, n_options: int) -> dict:
+    """N7 residual position control (docs/methodology_decisions.md 2026-07-07,
+    sub-decision g). The reject option sits at a fixed index, so reject ≡ position
+    by construction; this tests whether the **non-reject** options carry a
+    residual early/late-option bias beyond the reject preference.
+
+    To isolate *position* from correctness and from the locking lure, the pool is
+    restricted to **invalid, non-locking** items: there the correct answer is the
+    reject option and there is no locked-config temptation, so every non-reject
+    prediction is a position-revealing error. A chi-square goodness-of-fit of
+    those errors against a uniform distribution over the ``n_options − 1``
+    non-reject positions; significance = genuine positional bias. NaN when too
+    few such predictions to test."""
+    positions = [k for k in range(n_options) if k != reject_idx]
+    pool = answered[
+        (answered["validity"] == "invalid")
+        & (answered["is_locking"].astype(str).str.lower() != "true")
+    ]
+    nonreject = pool[pool["pred"] != reject_idx]
+    n = len(nonreject)
+    out = {
+        "n_nonreject": n,
+        "nonreject_chi2": float("nan"),
+        "nonreject_chi2_p": float("nan"),
+        "nonreject_modal_position": float("nan"),
+        "nonreject_modal_share": float("nan"),
+    }
+    if n < 5 or len(positions) < 2:
+        return out
+    counts = np.array([(nonreject["pred"] == k).sum() for k in positions], dtype=float)
+    result = chisquare(counts)  # f_exp=None → uniform expectation
+    modal = int(np.argmax(counts))
+    out.update(
+        nonreject_chi2=float(result.statistic),
+        nonreject_chi2_p=float(result.pvalue),
+        nonreject_modal_position=int(positions[modal]),
+        nonreject_modal_share=float(counts[modal] / n),
+    )
+    return out
+
+
 def cell_metrics(cell: pd.DataFrame, reject_idx: int, n_options: int) -> dict:
     """
     Choice-behavior metrics for one (model, regime, cot, family) slice.
@@ -180,6 +228,7 @@ def cell_metrics(cell: pd.DataFrame, reject_idx: int, n_options: int) -> dict:
         "modal_share": float(present.max()) if n_answered else float("nan"),
         "norm_entropy": entropy,
         **shares,
+        **_position_bias(answered, reject_idx, n_options),
     }
 
 
@@ -285,14 +334,19 @@ def _stacked_bar(ax, x: float, rec: pd.Series, colors: list) -> None:
 def draw_figure(dist: pd.DataFrame, output_base: Path, cot_condition: str) -> None:
     """Family-separated grid of per-regime stacked option distributions."""
     set_default_style()
-    families = [f for f in ("circle_conclusion", "point_conclusion")
-                if f in set(dist["inference_family"])]
+    families = [
+        f
+        for f in ("circle_conclusion", "point_conclusion")
+        if f in set(dist["inference_family"])
+    ]
     regimes = [r for r in REGIME_ORDER if r in set(dist["regime"])]
     colors = list(plt.cm.viridis(np.linspace(0.15, 0.9, MAX_OPTIONS)))
     fig, axes = plt.subplots(
-        len(VALIDITY_ORDER), len(families),
+        len(VALIDITY_ORDER),
+        len(families),
         figsize=(3.2 * len(families), 3.0 * len(VALIDITY_ORDER)),
-        squeeze=False, sharey=True,
+        squeeze=False,
+        sharey=True,
     )
     for ri, validity in enumerate(VALIDITY_ORDER):
         for ci, family in enumerate(families):
@@ -306,8 +360,9 @@ def draw_figure(dist: pd.DataFrame, output_base: Path, cot_condition: str) -> No
                 if not rec.empty:
                     _stacked_bar(ax, xi, rec.iloc[0], colors)
             ax.set_xticks(range(len(regimes)))
-            ax.set_xticklabels([REGIME_LABELS[r] for r in regimes], rotation=20,
-                               ha="right", fontsize=8)
+            ax.set_xticklabels(
+                [REGIME_LABELS[r] for r in regimes], rotation=20, ha="right", fontsize=8
+            )
             ax.set_ylim(0, 1)
             if ci == 0:
                 ax.set_ylabel(f"{validity} items\nprediction share", fontsize=9)
@@ -315,17 +370,22 @@ def draw_figure(dist: pd.DataFrame, output_base: Path, cot_condition: str) -> No
                 ax.set_title(family.replace("_", " "), fontsize=10)
     handles = [plt.Rectangle((0, 0), 1, 1, color=colors[k]) for k in range(MAX_OPTIONS)]
     labels = [f"option {k}" for k in range(MAX_OPTIONS)]
-    reject_handle = plt.Rectangle((0, 0), 1, 1, facecolor="white",
-                                  edgecolor="black", hatch="//", linewidth=1.4)
+    reject_handle = plt.Rectangle(
+        (0, 0), 1, 1, facecolor="white", edgecolor="black", hatch="//", linewidth=1.4
+    )
     fig.legend(
-        handles + [reject_handle], labels + ["reject option (hatched)"],
-        loc="lower center", ncol=MAX_OPTIONS + 1, fontsize=8,
+        handles + [reject_handle],
+        labels + ["reject option (hatched)"],
+        loc="lower center",
+        ncol=MAX_OPTIONS + 1,
+        fontsize=8,
         bbox_to_anchor=(0.5, -0.04),
     )
     fig.suptitle(
         f"Option-choice distribution by regime ({cot_condition}); "
         "reject = 'no valid conclusion'",
-        y=1.00, fontsize=11,
+        y=1.00,
+        fontsize=11,
     )
     fig.tight_layout()
     output_base.parent.mkdir(parents=True, exist_ok=True)
@@ -337,8 +397,15 @@ def draw_figure(dist: pd.DataFrame, output_base: Path, cot_condition: str) -> No
 def _print_panel_summary(table: pd.DataFrame) -> None:
     """Console digest: mean over models per regime (no-CoT, both families)."""
     nc = table[table["cot_condition"] == "no_cot"]
-    cols = ["answer_rate", "acc_valid", "acc_invalid", "balanced_acc",
-            "reject_share", "modal_share", "norm_entropy"]
+    cols = [
+        "answer_rate",
+        "acc_valid",
+        "acc_invalid",
+        "balanced_acc",
+        "reject_share",
+        "modal_share",
+        "norm_entropy",
+    ]
     summary = nc.groupby("regime")[cols].mean().round(3)
     print("\nChoice behavior per regime (mean over models x families, no_cot):")
     print(summary.to_string())
@@ -346,20 +413,40 @@ def _print_panel_summary(table: pd.DataFrame) -> None:
         "\nBenchmarks for balanced_acc: ~0.20-0.25 random, 0.50 constant-reject, "
         ">0.50 genuine discrimination."
     )
+    # N7 residual position control: share of cells with a significant non-reject
+    # position bias (p < 0.05), per regime — should be low if reject preference
+    # is the only response bias.
+    testable = nc[nc["nonreject_chi2_p"].notna()]
+    if not testable.empty:
+        sig = (
+            testable.assign(sig=testable["nonreject_chi2_p"] < 0.05)
+            .groupby("regime")["sig"]
+            .mean()
+            .round(3)
+        )
+        print("\nN7 residual non-reject position bias — share of cells with p<0.05:")
+        print(sig.to_string())
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--output-table", type=Path, default=DEFAULT_TABLE,
+        "--output-table",
+        type=Path,
+        default=DEFAULT_TABLE,
         help="Where to write table24_choice_distribution.csv.",
     )
     parser.add_argument(
-        "--output-fig-base", type=Path, default=DEFAULT_FIG,
+        "--output-fig-base",
+        type=Path,
+        default=DEFAULT_FIG,
         help="Output stem for the figure (no extension).",
     )
     parser.add_argument(
-        "--cot-condition", type=str, default="no_cot", choices=["no_cot", "cot"],
+        "--cot-condition",
+        type=str,
+        default="no_cot",
+        choices=["no_cot", "cot"],
         help="CoT condition to draw in the figure (table covers both).",
     )
     args = parser.parse_args()

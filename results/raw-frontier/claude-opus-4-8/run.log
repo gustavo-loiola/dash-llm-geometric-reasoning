@@ -1,0 +1,22 @@
+Loading claude-opus-4-8...
+  backend=claude  thinking=disabled  max_api_calls=80  min_interval=0.0s
+  model_revision = claude-opus-4-8
+Loaded 36/78 items from data\processed\stimuli_phase1.csv  (--only-exp 2)
+Writing to results\raw-frontier\claude-opus-4-8
+  max_new_tokens = 2048
+  max_truncations = 10 per variant
+
+  [info] adapter cannot return logprobs (LogprobUnavailableError); skipping regimes 2/3 (raw logprob + DC-PMI). Running regime 1 only.
+  [  5/36] inv_005  (scores: +0/0c  gens: +10/0c)
+  [ 10/36] inv_010  (scores: +0/0c  gens: +20/0c)
+  [ 15/36] inv_015  (scores: +0/0c  gens: +30/0c)
+  [ 20/36] val_002  (scores: +0/0c  gens: +40/0c)
+  [ 25/36] val_007  (scores: +0/0c  gens: +50/0c)
+  [ 30/36] val_012  (scores: +0/0c  gens: +60/0c)
+  [ 35/36] val_017  (scores: +0/0c  gens: +70/0c)
+  [ 36/36] val_018  (scores: +0/0c  gens: +72/0c)
+
+Summary:
+  scores:      new=   0  cached=   0
+  generations: new=  72  cached=   0
+  unusable:    truncated=   0  unparsed=   1  (of the new generations)

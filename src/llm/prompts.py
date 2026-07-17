@@ -22,6 +22,16 @@ Phase 2 (Lampinen-style zero-shot CoT) adds two more:
   for the ``full_cot`` variant in regimes 2 (raw logprob) and 3 (DC-PMI);
   the DC-PMI baseline is the unchanged no-CoT ``render_baseline_prompt``.
 
+Phase 3 (native/trained reasoning) adds one more:
+
+- ``render_full_think_prompt``: the user-message content for a
+  native-thinking model. Unlike prompted CoT it carries no reasoning cue
+  (thinking comes from the model's ``<think>`` channel) and asks for the
+  answer inside ``\\boxed{}``. The chat template and the enforced
+  ``<think>`` opener are applied by the adapter (``generate_reasoning``),
+  not here. Verbalized-FC only. See ``docs/methodology_decisions.md``
+  (2026-07-08 Phase 3 entry).
+
 The protocol is the context-extension recipe described in Lampinen et al.
 (2024) *PNAS Nexus* Supplementary Material §B.3 (p. 22). See
 ``docs/methodology_decisions.md`` (2026-05-29 entry: "Phase 2
@@ -90,6 +100,23 @@ _LABELS: tuple[str, ...] = ("(a)", "(b)", "(c)", "(d)", "(e)")
 # the existing H&A instruction block. See methodology_decisions.md
 # (2026-05-29 Phase 2 entry).
 ZERO_SHOT_COT_CUE: str = "Please explain your reasoning before giving your answer."
+
+# Phase 3 trained-reasoning answer directive. The trained condition elicits
+# reasoning through the model's native <think> channel (not a text cue), so it
+# does NOT carry ZERO_SHOT_COT_CUE; instead it instructs the model to emit its
+# final choice inside \boxed{}, matching DeepSeek-R1-Distill's trained answer
+# format (see docs/methodology_decisions.md, 2026-07-08 Phase 3 entry, D7). The
+# existing verbalized-FC parser already recognizes \boxed{X}
+# (src/llm/parse.py, Tier 1a), so no new parser is needed.
+#
+# The format example uses the placeholder "X" rather than a concrete option
+# letter on purpose: any real letter (a–e) would bias the forced choice, and
+# on the locking-bias task option position is the object of study.
+TRAINED_ANSWER_DIRECTIVE: str = (
+    "When you have finished reasoning, state your final answer as the letter of "
+    "the option you choose, written inside \\boxed{} — for example \\boxed{X} "
+    "where X is that letter."
+)
 
 
 def _render_premises_block(premises: list[str]) -> str:
@@ -249,6 +276,56 @@ def render_full_cot_answer_prompt(
     """
     cot_prompt = render_full_cot_prompt(premises, conclusions)
     return "\n\n".join([cot_prompt, cot_trace, "Answer:\n"])
+
+
+def render_full_think_prompt(
+    premises: list[str],
+    conclusions: list[str],
+) -> str:
+    """
+    Render the Phase 3 trained-reasoning prompt: the **user-message content**
+    for a native-thinking model (Qwen3 with ``enable_thinking``, or a
+    DeepSeek-R1-Distill model).
+
+    Returns the message text only — the chat template (and the enforced
+    ``<think>`` opener) are applied by the adapter's
+    ``generate_reasoning``, not here — so this function stays free of any
+    model-specific template concern, exactly like the other renderers.
+
+    Structure vs. the other renderers (all differences are intended; the
+    trained condition is a distinct elicitation protocol, not a variant of
+    the prompted-CoT one — see ``docs/methodology_decisions.md`` 2026-07-08
+    Phase 3 entry, D5–D7):
+
+    1. It does **not** carry ``ZERO_SHOT_COT_CUE`` — reasoning comes from the
+       model's native ``<think>`` channel, not a text cue.
+    2. It does **not** end with ``Answer:\\n`` — the model answers after
+       ``</think>``.
+    3. It appends ``TRAINED_ANSWER_DIRECTIVE`` asking for the choice inside
+       ``\\boxed{}`` (parsed by the existing verbalized-FC parser).
+
+    Parameters
+    ----------
+    premises : list[str]
+        The four premise strings (HTML-stripped) in display order.
+    conclusions : list[str]
+        The candidate options, NOTA last. 4 or 5 elements.
+
+    Returns
+    -------
+    str
+        The user-message content (instructions, premises, options, and the
+        ``\\boxed{}`` answer directive), with no chat-template markup and no
+        ``<think>`` opener.
+    """
+    return "\n\n".join(
+        [
+            INSTRUCTIONS_EXP1,
+            _render_premises_block(premises),
+            _render_options_block(conclusions),
+            TRAINED_ANSWER_DIRECTIVE,
+        ]
+    )
 
 
 def get_option_letters(n_conclusions: int) -> list[str]:

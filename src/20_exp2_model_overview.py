@@ -90,6 +90,14 @@ DEFAULT_INPUT = responses_table_path()  # human-labeled overlay if present
 DEFAULT_STIMULI = ROOT / "data" / "processed" / "stimuli_phase1.csv"
 DEFAULT_TABLE = RESULTS / "tables" / "table21_exp2_model_overview.csv"
 
+# The rungs of the within-model reasoning factor, in ladder order: reasoning
+# elicited by nothing → by our prompt → by the model's own chat template.
+# Single source of truth for both the CLI choices and the guard in
+# compute_exp2_overview, so the two cannot drift apart. See
+# docs/methodology_decisions.md (2026-07-08 Phase 3 entry, D2; `think` was
+# named `trained` until the 2026-07-16 rename amendment).
+COT_CONDITIONS: tuple[str, ...] = ("no_cot", "cot", "think")
+
 # Canonical Experiment-2 cell sizes (Hamami & Amalric, 2024 locking set).
 # A deviation in the *stimuli* is a release blocker (CLAUDE.md §10.2); a
 # deviation per (model, regime) is a data-coverage warning, not a crash.
@@ -132,11 +140,15 @@ def _verify_exp2_stimulus_structure(stimuli: pd.DataFrame) -> None:
     if n_valid != EXPECTED_N_VALID:
         problems.append(f"expected {EXPECTED_N_VALID} valid items, found {n_valid}")
     if n_invalid != EXPECTED_N_INVALID:
-        problems.append(f"expected {EXPECTED_N_INVALID} invalid items, found {n_invalid}")
+        problems.append(
+            f"expected {EXPECTED_N_INVALID} invalid items, found {n_invalid}"
+        )
     if non_circle:
         problems.append(f"invalid items not in circle-conclusion family: {non_circle}")
     if n_locking != EXPECTED_N_LOCKING:
-        problems.append(f"expected {EXPECTED_N_LOCKING} locking items, found {n_locking}")
+        problems.append(
+            f"expected {EXPECTED_N_LOCKING} locking items, found {n_locking}"
+        )
     if n_nonlocking != EXPECTED_N_NONLOCKING:
         problems.append(
             f"expected {EXPECTED_N_NONLOCKING} non-locking items, found {n_nonlocking}"
@@ -179,7 +191,9 @@ def _cell_stats(cell: pd.DataFrame, prefix: str, expected_n: int) -> dict:
         f"n_{prefix}_answered": int(answered.sum()),
         f"n_{prefix}_correct": n_correct,
         f"pct_correct_{prefix}": (n_correct / n_items) if n_items else float("nan"),
-        f"answer_rate_{prefix}": (int(answered.sum()) / n_items) if n_items else float("nan"),
+        f"answer_rate_{prefix}": (int(answered.sum()) / n_items)
+        if n_items
+        else float("nan"),
         f"{prefix}_complete": n_items == expected_n,
     }
 
@@ -202,8 +216,12 @@ def compute_exp2_overview(
     stimuli : pd.DataFrame
         Stimulus table (``src/01``) carrying the ``in_exp2`` membership flag.
     cot_condition : str, default ``"no_cot"``
-        Which CoT slice to summarise. The supervisor's Exp-2 overview is the
-        base (no-CoT) task; ``"cot"`` is available for the follow-up.
+        Which rung of the reasoning factor to summarise; one of
+        :data:`COT_CONDITIONS`. The supervisor's Exp-2 overview is the base
+        (no-CoT) task; ``"cot"`` is the prompted follow-up and ``"think"`` is
+        Phase 3 native ``<think>`` reasoning, which only some models emit (an
+        always-thinking model has no ``no_cot`` cell at all, and a model that
+        never thinks natively has no ``think`` cell).
 
     Returns
     -------
@@ -213,8 +231,10 @@ def compute_exp2_overview(
         metadata, and ``is_native_regime``. Sorted family → size → model →
         regime for stable display.
     """
-    if cot_condition not in {"no_cot", "cot"}:
-        raise ValueError(f"cot_condition must be 'no_cot' or 'cot', got {cot_condition!r}")
+    if cot_condition not in COT_CONDITIONS:
+        raise ValueError(
+            f"cot_condition must be one of {COT_CONDITIONS}, got {cot_condition!r}"
+        )
 
     exp2_items = set(stimuli.loc[stimuli["in_exp2"], "item_id"])
     df = responses[
@@ -319,9 +339,14 @@ def main() -> None:
     )
     parser.add_argument(
         "--cot-condition",
-        choices=["no_cot", "cot"],
+        choices=list(COT_CONDITIONS),
         default="no_cot",
-        help="Which CoT slice to summarise (default: no_cot — the base Exp-2 task).",
+        help=(
+            "Which rung of the reasoning factor to summarise (default: no_cot — "
+            "the base Exp-2 task). 'think' is Phase 3 native <think> reasoning, "
+            "which only some models emit; see docs/methodology_decisions.md "
+            "(2026-07-08 Phase 3 entry, D2)."
+        ),
     )
     parser.add_argument(
         "--output-table",

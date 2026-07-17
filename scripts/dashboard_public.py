@@ -5,12 +5,17 @@ Public, supervisor-facing entry point for the Phase-1 results dashboard.
 
 This is a thin wrapper: it sets ``DASHBOARD_PUBLIC=1`` and then launches the
 single source-of-truth dashboard in ``scripts/dashboard.py``, which in that
-mode renders five read-only tabs — *Overview*, *Model Overview (Exp 2)*,
-*Statistical Results*, *Raw Inspector* and *Vision (Exp 4)*. Compared to the
-local research view it:
+mode renders six read-only tabs — *Overview*, *Model Overview (Exp 2)*,
+*Choice dist. (Exp 2)*, *Statistical Results*, *Raw Inspector* and *Vision
+(Exp 4)*. Compared to the local research view it:
 
-* pins every result-folder choice to the canonical sources (Phase 1:
-  ``raw-tok1024``; Exp 4 vision: ``raw``) — no Source picker anywhere;
+* replaces the free-form Source picker with a sidebar **Panel** toggle: *Local
+  (open-weights)* → ``raw-tok1024`` or *Frontier (hosted APIs)* →
+  ``raw-frontier``, shown one at a time and never pooled (frontier rows are
+  verbalized-FC only and have no published parameter count). *Statistical
+  Results* stays pinned to the local bucket whichever panel is active, because
+  its fits take parameter count as a covariate; Exp 4 vision stays pinned to
+  ``raw``. See docs/methodology_decisions.md (2026-07-16, P1–P4);
 * drops the labelling workflows (Parse Audit tab, vision "Parse audit &
   labeling" sub-tab), i.e. the dashboard's only write paths;
 * drops the Figures gallery (the vision tab embeds only its own six
@@ -26,13 +31,17 @@ Usage
 Inputs
 ------
     data/processed/phase1_responses_tok1024.csv   (+ *_labeled.csv overlay)
+    data/processed/phase1_responses_frontier.csv  (+ *_labeled.csv overlay)
     data/processed/stimuli_phase1.csv
     data/processed/human_aggregates.csv
     data/processed/human_per_item_rates.csv
+    data/processed/exp2_choice_per_item.csv       (Local panel, Choice dist.)
+    data/processed/exp2_choice_per_item_frontier.csv   (Frontier panel)
     data/processed/exp4_visual_responses.csv      (+ *_labeled.csv overlay)
     data/processed/exp4_visual_manifest.csv
     data/processed/exp4_diagrams_png/*.png
     results/raw-tok1024/<model_slug>/{generations,scores}.jsonl
+    results/raw-frontier/<model_slug>/{generations,scores}.jsonl
     results/raw/<model_slug>/exp4_visual/{generations,scores}.jsonl
     results/tables/*.csv
     results/figures/fig{09,11,12,13,14,15}_exp4_visual_*.png

@@ -5,16 +5,28 @@
 # excludes torch / transformers / llama-cpp / svglib / jupyter etc.: the public
 # dashboard reads pre-aggregated CSVs, pre-computed JSONL run outputs and
 # pre-rendered PNGs (diagrams + exp4 result figures) — it never runs a model
-# or renders a diagram — and the src modules it imports (config, utils,
-# llm.parse, llm.prompts) are pure Python. src.plotting (matplotlib/seaborn)
-# is imported under try/except in dashboard.py with a hardcoded fallback, so
-# it is intentionally omitted here.
+# or renders a diagram.
+#
 # scipy IS required: the "Item accuracy vs humans" view computes a Pearson r
 # (scipy.stats.pearsonr) — a lazy import inside _render_item_scatter.
 # pillow IS required: st.image on the exp4 diagram / figure PNGs.
-# matplotlib IS required (not for plotting): the Model Overview table styles
-# its locking-gap column with pandas Styler.background_gradient, which
-# imports matplotlib for the colormap. Verified by the fresh-venv smoke.
+# matplotlib IS required: the Model Overview table styles its locking-gap column
+# with pandas Styler.background_gradient (which imports matplotlib for the
+# colormap), and every pipeline module below imports pyplot at module scope.
+#
+# seaborn and statsmodels ARE required (added 2026-07-17). dashboard.py reuses
+# the canonical pipeline scripts' pure compute_* functions rather than
+# re-implementing them (see _load_pipeline_module), and executes them at *module
+# import time* — src/06 imports seaborn + statsmodels.stats.proportion, src/07
+# imports statsmodels.stats.proportion, so a missing one is not a degraded tab
+# but a crash before the first frame renders. src/06b, src/26 and src/27
+# additionally need statsmodels.genmod (BinomialBayesMixedGLM) on tab open.
+# An earlier revision of this file claimed the imported src modules were "pure
+# Python"; that was true of the pre-2026-07 dashboard, which imported only
+# config/utils/llm.parse/llm.prompts. It is no longer true, and the claim is
+# corrected here rather than quietly dropped.
+# patsy is pinned explicitly though statsmodels would pull it transitively, so
+# the deployed resolve stays reproducible.
 #
 # Versions pinned to match the canonical requirements.txt for reproducibility.
 # Streamlit Community Cloud installs a repo-root requirements.txt; on the deploy
@@ -26,3 +38,6 @@ scipy==1.17.1
 plotly==6.1.2
 pillow==11.3.0
 matplotlib==3.10.9
+seaborn==0.13.2
+statsmodels==0.14.6
+patsy==1.0.2

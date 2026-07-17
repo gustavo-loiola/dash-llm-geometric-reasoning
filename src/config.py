@@ -36,6 +36,23 @@ RESPONSES_LABELED: Path = DATA_PROCESSED / "phase1_responses_tok1024_labeled.csv
 RESPONSES_TOK256: Path = DATA_PROCESSED / "phase1_responses.csv"
 RESPONSES_TOK256_LABELED: Path = DATA_PROCESSED / "phase1_responses_labeled.csv"
 
+# Hosted frontier-model bucket, kept separate from the local buckets above so
+# the two tiers are never pooled by accident: frontier models are regime-1 only
+# (no DC-PMI), carry no parameter count, and run under their own raised token
+# budgets. See docs/methodology_decisions.md (2026-07-15 frontier entry).
+RESULTS_RAW_FRONTIER: Path = RESULTS / "raw-frontier"
+RESPONSES_FRONTIER: Path = DATA_PROCESSED / "phase1_responses_frontier.csv"
+RESPONSES_FRONTIER_LABELED: Path = (
+    DATA_PROCESSED / "phase1_responses_frontier_labeled.csv"
+)
+
+# Reasoning-feature tables (src/16), one per bucket. Named here rather than
+# typed at the command line, because src/16's --output defaults to the canonical
+# file: a `--results-raw results/raw-frontier` run without a matching --output
+# would silently overwrite the local panel's features with 8 hosted models.
+REASONING_FEATURES: Path = DATA_PROCESSED / "reasoning_features.csv"
+REASONING_FEATURES_FRONTIER: Path = DATA_PROCESSED / "reasoning_features_frontier.csv"
+
 # Parse-audit human-labeling artifacts.
 PARSE_AUDIT_DIR: Path = RESULTS / "parse_audit"
 PARSE_AUDIT_LABELS: Path = PARSE_AUDIT_DIR / "parse_audit_labels.csv"

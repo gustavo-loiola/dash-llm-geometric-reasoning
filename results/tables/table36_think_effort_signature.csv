@@ -1,0 +1,20 @@
+row_type,model_id,n_items,estimate,p_value,estimator,n_obs,n_permutations,std_err,ci_lower,ci_upper,n_locking,n_nonlocking,mean_locking,mean_nonlocking,rank_biserial_r,item_group,acc_cot,acc_think,n_discordant_think_better,n_discordant_cot_better,think_acc_cp_lower_95
+effort_vs_difficulty,deepseek-v4-flash,18.0,0.8161627940364498,3.6191252936090177e-05,"Spearman(n_reasoning_tokens, human_difficulty) over H1-pool items",,,,,,,,,,,,,,,,
+effort_vs_difficulty,deepseek-v4-pro,18.0,0.3335081468016965,0.17622246886679063,"Spearman(n_reasoning_tokens, human_difficulty) over H1-pool items",,,,,,,,,,,,,,,,
+effort_vs_difficulty,qwen3.7-plus,18.0,0.7208747520931079,0.0007369505035876543,"Spearman(n_reasoning_tokens, human_difficulty) over H1-pool items",,,,,,,,,,,,,,,,
+effort_vs_rt,deepseek-v4-flash,18.0,0.3353973168214654,0.17363506116754218,"Spearman(n_reasoning_tokens, z_rt) over H1-pool items",,,,,,,,,,,,,,,,
+effort_vs_rt,deepseek-v4-pro,18.0,0.11455108359133126,0.6508342238705321,"Spearman(n_reasoning_tokens, z_rt) over H1-pool items",,,,,,,,,,,,,,,,
+effort_vs_rt,qwen3.7-plus,18.0,0.33746130030959753,0.17083764052594708,"Spearman(n_reasoning_tokens, z_rt) over H1-pool items",,,,,,,,,,,,,,,,
+locking_effort_permutation,"ALL (model-centred, item-level)",18.0,0.6605655350227673,0.014374514374514374,"exact two-sided permutation, exhaustive",54.0,43758.0,,,,,,,,,,,,,,
+locking_effort_ols,ALL (model fixed effects),18.0,0.6605655350227654,0.002453963871715839,"OLS, SE clustered on item_id (18 clusters: SE downward-biased, magnitude only)",54.0,,0.218083211511443,0.2331302948275062,1.0880007752180245,,,,,,,,,,,
+locking_effort_mwu,deepseek-v4-flash,18.0,2514.675,0.0013711778417660769,"Mann-Whitney U, two-sample (different items, NOT paired)",,,,,,10.0,8.0,4269.3,1754.625,0.8500000000000001,,,,,,
+locking_effort_mwu,deepseek-v4-pro,18.0,1579.85,0.40824534942182,"Mann-Whitney U, two-sample (different items, NOT paired)",,,,,,10.0,8.0,3933.1,2353.25,0.25,,,,,,
+locking_effort_mwu,qwen3.7-plus,18.0,3139.3,0.020521961698432286,"Mann-Whitney U, two-sample (different items, NOT paired)",,,,,,10.0,8.0,5408.3,2269.0,0.6499999999999999,,,,,,
+cot_vs_think_mcnemar,deepseek-v4-flash,10.0,0.30000000000000004,0.25,"exact McNemar (paired within item), conditions on discordant pairs so the ceiling does not bite",,,,,,,,,,,locking,0.7,1.0,3.0,0.0,0.6915028921812392
+cot_vs_think_mcnemar,deepseek-v4-flash,8.0,0.0,1.0,"exact McNemar (paired within item), conditions on discordant pairs so the ceiling does not bite",,,,,,,,,,,non-locking (PLACEBO),1.0,1.0,0.0,0.0,0.6305833524471807
+cot_vs_think_mcnemar,deepseek-v4-pro,10.0,0.9,0.00390625,"exact McNemar (paired within item), conditions on discordant pairs so the ceiling does not bite",,,,,,,,,,,locking,0.1,1.0,9.0,0.0,0.6915028921812392
+cot_vs_think_mcnemar,deepseek-v4-pro,8.0,0.125,1.0,"exact McNemar (paired within item), conditions on discordant pairs so the ceiling does not bite",,,,,,,,,,,non-locking (PLACEBO),0.875,1.0,1.0,0.0,0.6305833524471807
+cot_vs_think_mcnemar,qwen3.7-plus,10.0,0.0,1.0,"exact McNemar (paired within item), conditions on discordant pairs so the ceiling does not bite",,,,,,,,,,,locking,1.0,1.0,0.0,0.0,0.6915028921812392
+cot_vs_think_mcnemar,qwen3.7-plus,8.0,0.0,1.0,"exact McNemar (paired within item), conditions on discordant pairs so the ceiling does not bite",,,,,,,,,,,non-locking (PLACEBO),1.0,1.0,0.0,0.0,0.6305833524471807
+cot_vs_think_pooled_sign,ALL (3 models pooled),,1.0,0.00048828125,"exact sign test on pooled discordant pairs (stratified McNemar). Pools 3 non-exchangeable models: read as a descriptive summary of the per-model rows, not a population claim",30.0,,,,,,,,,,locking,,,12.0,0.0,
+cot_vs_think_pooled_sign,ALL (3 models pooled),,1.0,1.0,"exact sign test on pooled discordant pairs (stratified McNemar). Pools 3 non-exchangeable models: read as a descriptive summary of the per-model rows, not a population claim",24.0,,,,,,,,,,non-locking (PLACEBO),,,1.0,0.0,

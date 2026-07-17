@@ -1,0 +1,99 @@
+$ C:\ENSTA\PRe\llms-geometric-reasoning\.venv\Scripts\python.exe -m src.02_run_phase1 --backend deepseek --model deepseek-v4-pro --max-new-tokens 2048 --include-cot --cot-max-new-tokens 4096 --max-truncations 10 --max-api-calls 126 --log-every 1 --output-dir C:\ENSTA\PRe\llms-geometric-reasoning\results\raw-frontier\deepseek-v4-pro --include-think --think-max-new-tokens 8192
+
+=== STDOUT ===
+Loading deepseek-v4-pro...
+  backend=deepseek  temperature=0.0  logprobs=True  top_logprobs=None  max_api_calls=126  min_interval=0.0s
+  model_revision = deepseek-v4-pro
+Loaded 78/78 items from data\processed\stimuli_phase1.csv
+Writing to results\raw-frontier\deepseek-v4-pro
+  max_new_tokens = 2048
+  max_truncations = 10 per variant
+
+  [info] adapter cannot return logprobs (LogprobUnavailableError); skipping regimes 2/3 (raw logprob + DC-PMI). Running regime 1 only.
+  [  1/78] inv_001  (scores: +0/0c  gens: +0/3c)
+  [  2/78] inv_002  (scores: +0/0c  gens: +0/6c)
+  [  3/78] inv_003  (scores: +0/0c  gens: +0/9c)
+  [  4/78] inv_004  (scores: +0/0c  gens: +0/12c)
+  [  5/78] inv_005  (scores: +0/0c  gens: +0/15c)
+  [  6/78] inv_006  (scores: +0/0c  gens: +0/18c)
+  [  7/78] inv_007  (scores: +0/0c  gens: +0/21c)
+  [  8/78] inv_008  (scores: +0/0c  gens: +0/24c)
+  [  9/78] inv_009  (scores: +0/0c  gens: +0/27c)
+  [ 10/78] inv_010  (scores: +0/0c  gens: +0/30c)
+  [ 11/78] inv_011  (scores: +0/0c  gens: +0/33c)
+  [ 12/78] inv_012  (scores: +0/0c  gens: +0/36c)
+  [ 13/78] inv_013  (scores: +0/0c  gens: +0/39c)
+  [ 14/78] inv_014  (scores: +0/0c  gens: +0/42c)
+  [ 15/78] inv_015  (scores: +0/0c  gens: +0/45c)
+  [ 16/78] inv_016  (scores: +0/0c  gens: +0/48c)
+  [ 17/78] inv_017  (scores: +0/0c  gens: +0/51c)
+  [ 18/78] inv_018  (scores: +0/0c  gens: +0/54c)
+  [ 19/78] inv_019  (scores: +0/0c  gens: +3/54c)
+  [ 20/78] inv_020  (scores: +0/0c  gens: +6/54c)
+  [ 21/78] inv_021  (scores: +0/0c  gens: +9/54c)
+  [ 22/78] inv_022  (scores: +0/0c  gens: +12/54c)
+  [ 23/78] inv_023  (scores: +0/0c  gens: +15/54c)
+  [ 24/78] inv_024  (scores: +0/0c  gens: +18/54c)
+  [ 25/78] inv_025  (scores: +0/0c  gens: +21/54c)
+  [ 26/78] inv_026  (scores: +0/0c  gens: +24/54c)
+  [ 27/78] inv_027  (scores: +0/0c  gens: +27/54c)
+  [ 28/78] inv_028  (scores: +0/0c  gens: +30/54c)
+  [ 29/78] inv_029  (scores: +0/0c  gens: +33/54c)
+  [ 30/78] inv_030  (scores: +0/0c  gens: +36/54c)
+  [ 31/78] inv_031  (scores: +0/0c  gens: +39/54c)
+  [ 32/78] inv_032  (scores: +0/0c  gens: +42/54c)
+  [ 33/78] inv_033  (scores: +0/0c  gens: +45/54c)
+  [ 34/78] inv_034  (scores: +0/0c  gens: +48/54c)
+  [ 35/78] inv_035  (scores: +0/0c  gens: +51/54c)
+  [ 36/78] inv_036  (scores: +0/0c  gens: +54/54c)
+  [ 37/78] inv_037  (scores: +0/0c  gens: +57/54c)
+  [ 38/78] inv_038  (scores: +0/0c  gens: +60/54c)
+  [ 39/78] inv_039  (scores: +0/0c  gens: +63/54c)
+  [ 40/78] inv_040  (scores: +0/0c  gens: +66/54c)
+  [ 41/78] inv_041  (scores: +0/0c  gens: +69/54c)
+  [ 42/78] inv_042  (scores: +0/0c  gens: +72/54c)
+  [ 43/78] inv_043  (scores: +0/0c  gens: +75/54c)
+  [ 44/78] inv_044  (scores: +0/0c  gens: +78/54c)
+  [ 45/78] inv_045  (scores: +0/0c  gens: +81/54c)
+  [ 46/78] inv_046  (scores: +0/0c  gens: +84/54c)
+  [ 47/78] inv_047  (scores: +0/0c  gens: +87/54c)
+  [ 48/78] inv_048  (scores: +0/0c  gens: +90/54c)
+  [ 49/78] inv_049  (scores: +0/0c  gens: +93/54c)
+  [ 50/78] inv_050  (scores: +0/0c  gens: +96/54c)
+  [ 51/78] inv_051  (scores: +0/0c  gens: +99/54c)
+  [ 52/78] inv_052  (scores: +0/0c  gens: +102/54c)
+  [ 53/78] inv_053  (scores: +0/0c  gens: +105/54c)
+  [ 54/78] inv_054  (scores: +0/0c  gens: +108/54c)
+  [ 55/78] inv_055  (scores: +0/0c  gens: +111/54c)
+  [ 56/78] inv_056  (scores: +0/0c  gens: +114/54c)
+  [ 57/78] inv_057  (scores: +0/0c  gens: +117/54c)
+  [ 58/78] inv_058  (scores: +0/0c  gens: +120/54c)
+  [ 59/78] inv_059  (scores: +0/0c  gens: +123/54c)
+  [ 60/78] inv_060  (scores: +0/0c  gens: +126/54c)
+  [ 61/78] val_001  (scores: +0/0c  gens: +126/57c)
+  [ 62/78] val_002  (scores: +0/0c  gens: +126/60c)
+  [ 63/78] val_003  (scores: +0/0c  gens: +126/63c)
+  [ 64/78] val_004  (scores: +0/0c  gens: +126/66c)
+  [ 65/78] val_005  (scores: +0/0c  gens: +126/69c)
+  [ 66/78] val_006  (scores: +0/0c  gens: +126/72c)
+  [ 67/78] val_007  (scores: +0/0c  gens: +126/75c)
+  [ 68/78] val_008  (scores: +0/0c  gens: +126/78c)
+  [ 69/78] val_009  (scores: +0/0c  gens: +126/81c)
+  [ 70/78] val_010  (scores: +0/0c  gens: +126/84c)
+  [ 71/78] val_011  (scores: +0/0c  gens: +126/87c)
+  [ 72/78] val_012  (scores: +0/0c  gens: +126/90c)
+  [ 73/78] val_013  (scores: +0/0c  gens: +126/93c)
+  [ 74/78] val_014  (scores: +0/0c  gens: +126/96c)
+  [ 75/78] val_015  (scores: +0/0c  gens: +126/99c)
+  [ 76/78] val_016  (scores: +0/0c  gens: +126/102c)
+  [ 77/78] val_017  (scores: +0/0c  gens: +126/105c)
+  [ 78/78] val_018  (scores: +0/0c  gens: +126/108c)
+
+Summary:
+  scores:      new=   0  cached=   0
+  generations: new= 126  cached= 108
+  unusable:    truncated=   0  unparsed=   0  (of the new generations)
+
+
+=== STDERR ===
+

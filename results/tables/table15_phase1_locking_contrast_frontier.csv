@@ -1,0 +1,4 @@
+regime,cot_condition,n_locking_items,n_nonlocking_items,n_models,mean_acc_locking,mean_acc_nonlocking,mean_diff,paired_t_stat,paired_t_p,cohens_d_paired,wilcoxon_stat,wilcoxon_p,n_obs,estimator,coef_mean,coef_sd,coef_ci_lower,coef_ci_upper,odds_ratio
+verbalized_fc,no_cot,10,8,8,0.675,0.984375,-0.309375,-2.596671466070112,0.03559724999806623,-0.918062001085895,0.0,0.0625,144,binomial_bayes_mixed_glm,-3.1083272450761954,0.33343797740914727,-3.761853671876004,-2.4548008182763867,0.044675624241901815
+verbalized_fc,cot,10,8,8,0.7625,0.984375,-0.22187500000000004,-2.483975571321685,0.04196508795325879,-0.8782179853916461,0.0,0.03125,144,binomial_bayes_mixed_glm,-2.531588823838797,0.3286433603908823,-3.1757179739631436,-1.8874596737144502,0.07953255662633445
+verbalized_fc,think,10,8,3,1.0,1.0,0.0,,,,0.0,1.0,54,"skipped (no variation in `correct`: every one of 54 observations is correct (accuracy 1.000), so the cell is at a ceiling/floor and a GLM is not identified)",,,,,
