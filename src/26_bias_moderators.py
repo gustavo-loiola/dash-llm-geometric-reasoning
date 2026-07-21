@@ -126,9 +126,7 @@ def _vb_tidy(res: object, exog_names: list[str], meta: dict, status: str) -> lis
                 "ci_upper": coef + Z_975 * se,
                 "odds_ratio": float(np.exp(coef)),
                 "z": z,
-                "p_value": float(2 * norm.sf(abs(z)))
-                if np.isfinite(z)
-                else float("nan"),
+                "p_value": float(2 * norm.sf(abs(z))) if np.isfinite(z) else float("nan"),
                 "status": status,
             }
         )
@@ -154,9 +152,7 @@ def fit_item_moderators(items: pd.DataFrame) -> pd.DataFrame:
             or sub["family"].nunique() < 2
             or sub["is_instruct_int"].nunique() < 2
         ):
-            rows.append(
-                {**meta, "term": "(skipped)", "status": "insufficient variation"}
-            )
+            rows.append({**meta, "term": "(skipped)", "status": "insufficient variation"})
             continue
         centered = _center(sub, ["log_n_params"])
         vc = {"item": "0 + C(item_id)", "model": "0 + C(model_id)"}
@@ -229,9 +225,7 @@ def paired_base_instruct(items: pd.DataFrame) -> pd.DataFrame:
                 deltas.append(float(inst.iloc[0] - base.iloc[0]))
         meta = {"row_type": "paired_instruct", "regime": regime, "n_pairs": len(deltas)}
         if len(deltas) < 3 or np.allclose(deltas, 0.0):
-            rows.append(
-                {**meta, "term": "instruct-base delta", "status": "too few pairs"}
-            )
+            rows.append({**meta, "term": "instruct-base delta", "status": "too few pairs"})
             continue
         stat, p = wilcoxon(deltas)
         rows.append(
@@ -248,9 +242,7 @@ def paired_base_instruct(items: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def _draw(
-    item_glm: pd.DataFrame, paired: pd.DataFrame, items: pd.DataFrame, base: Path
-) -> None:
+def _draw(item_glm: pd.DataFrame, paired: pd.DataFrame, items: pd.DataFrame, base: Path) -> None:
     set_default_style()
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.6))
     # Left: headline-regime item-GLM coefficients (drop intercept).
@@ -264,49 +256,30 @@ def _draw(
         # Plain floats (not pandas Series): a single-moderator fit otherwise trips
         # matplotlib's "float() on a single-element Series" FutureWarning.
         axes[0].errorbar(
-            sub["coef"].to_numpy(dtype=float),
-            y,
+            sub["coef"].to_numpy(dtype=float), y,
             xerr=[
                 (sub["coef"] - sub["ci_lower"]).tolist(),
                 (sub["ci_upper"] - sub["coef"]).tolist(),
             ],
-            fmt="o",
-            color="#1f77b4",
-            ecolor="gray",
-            capsize=2,
-            linewidth=1,
+            fmt="o", color="#1f77b4", ecolor="gray", capsize=2, linewidth=1,
         )
         axes[0].axvline(0.0, color="gray", linestyle="--", linewidth=0.8)
         axes[0].set_yticks(y)
         axes[0].set_yticklabels(sub["term"], fontsize=8)
         axes[0].set_xlabel("logit coefficient")
-        axes[0].set_title(
-            f"Locking-commitment moderators\n({HEADLINE_REGIME}, item-level GLM)",
-            fontsize=9,
-        )
+        axes[0].set_title(f"Locking-commitment moderators\n({HEADLINE_REGIME}, item-level GLM)", fontsize=9)
     # Right: paired base→instruct deltas per pair, headline regime.
     rate = (
-        items[
-            (items["cot_condition"] == HEADLINE_COT)
-            & (items["regime"] == HEADLINE_REGIME)
-        ]
-        .groupby(["model_id", "family", "generation", "n_params_b", "is_instruct"])[
-            "locked_config_commitment"
-        ]
-        .mean()
-        .reset_index(name="commit_rate")
+        items[(items["cot_condition"] == HEADLINE_COT) & (items["regime"] == HEADLINE_REGIME)]
+        .groupby(["model_id", "family", "generation", "n_params_b", "is_instruct"])["locked_config_commitment"]
+        .mean().reset_index(name="commit_rate")
     )
     deltas = []
     for _, grp in rate.groupby(["family", "generation", "n_params_b"]):
         b = grp[~grp["is_instruct"].astype(bool)]["commit_rate"]
         i = grp[grp["is_instruct"].astype(bool)]["commit_rate"]
         if len(b) == 1 and len(i) == 1:
-            deltas.append(
-                (
-                    f"{grp['family'].iloc[0]}-{grp['n_params_b'].iloc[0]:g}B",
-                    float(i.iloc[0] - b.iloc[0]),
-                )
-            )
+            deltas.append((f"{grp['family'].iloc[0]}-{grp['n_params_b'].iloc[0]:g}B", float(i.iloc[0] - b.iloc[0])))
     if deltas:
         labels, vals = zip(*sorted(deltas, key=lambda t: t[1]))
         yv = np.arange(len(vals))
@@ -347,9 +320,7 @@ def main() -> None:
         print(f"LLM responses not found at {args.responses}; nothing to do.")
         return
     if not args.table21.exists():
-        print(
-            f"Missing {args.table21}. Run `python -m src.20_exp2_model_overview` first."
-        )
+        print(f"Missing {args.table21}. Run `python -m src.20_exp2_model_overview` first.")
         return
 
     responses = pd.read_csv(args.responses, keep_default_na=False)
@@ -372,17 +343,12 @@ def main() -> None:
     show = item_glm[item_glm["term"].isin(["log_n_params", "is_instruct_int"])]
     if not show.empty:
         print(
-            show[
-                ["regime", "term", "coef", "odds_ratio", "p_value", "n_models"]
-            ].to_string(index=False, float_format="%.3f")
+            show[["regime", "term", "coef", "odds_ratio", "p_value", "n_models"]]
+            .to_string(index=False, float_format="%.3f")
         )
     print("\nPaired base→instruct (Wilcoxon):")
     if not paired.empty:
-        cols = [
-            c
-            for c in ["regime", "n_pairs", "coef", "mean_delta", "p_value", "status"]
-            if c in paired.columns
-        ]
+        cols = [c for c in ["regime", "n_pairs", "coef", "mean_delta", "p_value", "status"] if c in paired.columns]
         print(paired[cols].to_string(index=False, float_format="%.3f"))
 
 

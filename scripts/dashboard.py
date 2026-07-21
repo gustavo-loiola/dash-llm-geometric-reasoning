@@ -97,9 +97,12 @@ from src.config import (  # noqa: E402
     RESULTS,
     RESULTS_RAW_CANONICAL,
     RESULTS_RAW_FRONTIER,
+    RESULTS_RAW_FRONTIER_VISUAL,
     VISUAL_PARSE_AUDIT_LABELS,
     VISUAL_PARSE_AUDIT_WORKLIST,
     VISUAL_RESPONSES,
+    VISUAL_RESPONSES_FRONTIER,
+    VISUAL_RESPONSES_FRONTIER_LABELED,
     VISUAL_RESPONSES_LABELED,
 )
 from src.llm.parse import (  # noqa: E402
@@ -534,7 +537,9 @@ def _proportion_ci(values: pd.Series, z: float = 1.96) -> tuple[float, float]:
     if bool(((vals == 0.0) | (vals == 1.0)).all()):
         return _wilson_ci(int(vals.sum()), n_items, z)
     mean = float(vals.mean())
-    standard_error = float(vals.std(ddof=1) / np.sqrt(n_items)) if n_items > 1 else 0.0
+    standard_error = (
+        float(vals.std(ddof=1) / np.sqrt(n_items)) if n_items > 1 else 0.0
+    )
     return (max(0.0, mean - z * standard_error), min(1.0, mean + z * standard_error))
 
 
@@ -695,8 +700,46 @@ DEFAULT_SOURCE = "raw-tok1024"
 FRONTIER_SOURCE = "raw-frontier"
 # Exp 4 vision runs live under ``results/raw`` (768 px, the canonical vision
 # bucket per docs/methodology_decisions.md) — NOT under raw-tok1024, which
-# holds Phase-1 text runs only. Public mode pins vision views to this source.
+# holds Phase-1 text runs only. Public mode's Local vision panel pins here.
 VISION_CANONICAL_SOURCE = "raw"
+
+# Hosted-API vision tier — the Exp-4 analogue of the raw-frontier text tier.
+# Kept in a SEPARATE registry from ``SOURCES`` on purpose: ``_load_responses``
+# concatenates every ``SOURCES`` baseline into the Phase-1 TEXT frame, so a
+# vision responses CSV registered there would inject Exp-4 rows into the text
+# views (and add a spurious source to the text picker). The two vision tiers are
+# never pooled: hosted APIs are verbalized-FC only (no raw_logprob / DC-PMI) and
+# carry no parameter count, so the scale- and regime-based Exp-4 analyses
+# (fig14 bias-vs-scale, fig13/table11 regime agreement) are undefined for them.
+# See docs/methodology_decisions.md (2026-07-21 frontier-vision entry).
+VISION_FRONTIER_SOURCE = "raw-frontier-visual"
+VISION_PANEL_LOCAL = "Local (open-weights)"
+VISION_PANEL_FRONTIER = "Frontier (hosted APIs)"
+VISION_SOURCES: dict[str, dict[str, Path]] = {
+    VISION_CANONICAL_SOURCE: {
+        "dir": RESULTS / "raw",
+        "baseline": VISUAL_RESPONSES,
+        "labeled": VISUAL_RESPONSES_LABELED,
+    },
+    VISION_FRONTIER_SOURCE: {
+        "dir": RESULTS_RAW_FRONTIER_VISUAL,
+        "baseline": VISUAL_RESPONSES_FRONTIER,
+        "labeled": VISUAL_RESPONSES_FRONTIER_LABELED,
+    },
+}
+VISION_PANEL_TO_SOURCE: dict[str, str] = {
+    VISION_PANEL_LOCAL: VISION_CANONICAL_SOURCE,
+    VISION_PANEL_FRONTIER: VISION_FRONTIER_SOURCE,
+}
+# Frontier vision has no logprob-scored regimes, so these open-weights-only
+# analyses have no frontier counterpart; the Vision tab shows an explicit note
+# instead of a stale local figure when the Frontier panel is active.
+VISION_FRONTIER_UNDEFINED_FIGS = frozenset(
+    {
+        "fig13_exp4_visual_regime_agreement.png",  # needs >1 regime
+        "fig14_exp4_visual_cross_model_bias.png",  # needs parameter count
+    }
+)
 
 # Public mode never exposes the free-form folder multiselect. It offers exactly
 # two *panels*, each pinned to one bucket, and shows one at a time. The two are
@@ -2435,9 +2478,7 @@ def _tab_overview(df: pd.DataFrame, human_agg: pd.DataFrame) -> None:
     # Graded DV where available: proportion_correct == correct_bool for every
     # single-draw row (all Local, and Frontier models run once), so this only
     # changes the replicated Frontier arms. See _accuracy_table(graded=...).
-    acc_dv = (
-        "proportion_correct" if "proportion_correct" in df.columns else "correct_bool"
-    )
+    acc_dv = "proportion_correct" if "proportion_correct" in df.columns else "correct_bool"
     valid_rows = df.dropna(subset=[acc_dv])
     mean_acc = valid_rows[acc_dv].mean() if not valid_rows.empty else float("nan")
     fc_rows = df[df["regime"] == "verbalized_fc"]
@@ -2549,9 +2590,7 @@ def _tab_overview(df: pd.DataFrame, human_agg: pd.DataFrame) -> None:
 
     # Accuracy by validity × family, faceted by model
     st.subheader("Accuracy by validity and inference family")
-    acc2 = _accuracy_table(
-        df, ["model_id", "validity", "inference_family"], graded=True
-    )
+    acc2 = _accuracy_table(df, ["model_id", "validity", "inference_family"], graded=True)
     acc2["model_short"] = acc2["model_id"].map(_short_model)
     acc2["family_label"] = acc2["inference_family"].map(
         lambda f: FAMILY_LABELS.get(f, f)
@@ -4522,12 +4561,15 @@ VISUAL_N_CONCLUSIONS = 5
 
 
 @st.cache_data
-def _load_visual_responses() -> pd.DataFrame:
+def _load_visual_responses(source: str = VISION_CANONICAL_SOURCE) -> pd.DataFrame:
     """Vision responses (labeled overlay if present and fresh, else baseline).
 
-    Mirrors :func:`_preferred_responses_path` for the single raw-only vision
-    table written by ``13_compute_phase2b_visual_responses`` / ``13c``."""
-    base, lab = VISUAL_RESPONSES, VISUAL_RESPONSES_LABELED
+    Mirrors :func:`_preferred_responses_path` for the per-tier vision tables
+    written by ``13_compute_phase2b_visual_responses`` / ``13c``. ``source``
+    selects the vision tier: the open-weights bucket (``raw``) or the hosted-API
+    frontier bucket (``raw-frontier-visual``); see :data:`VISION_SOURCES`."""
+    cfg = VISION_SOURCES.get(source, VISION_SOURCES[VISION_CANONICAL_SOURCE])
+    base, lab = cfg["baseline"], cfg["labeled"]
     path = (
         lab
         if lab.exists()
@@ -4601,15 +4643,30 @@ def _exp4_correspondence() -> pd.DataFrame:
     return exp4[cols].sort_values(["validity", "paper_number"]).reset_index(drop=True)
 
 
+def _visual_source_dir(source: str) -> Path:
+    """Raw-output dir for a vision source.
+
+    The frontier-visual bucket lives outside the global :data:`SOURCES` map (so
+    ``_load_responses`` never pulls it into the Phase-1 text frame), so resolve
+    it from :data:`VISION_SOURCES` first, falling back to ``_source_dir`` for the
+    open-weights buckets (raw, raw-cpu, …)."""
+    if source in VISION_SOURCES:
+        return VISION_SOURCES[source]["dir"]
+    return _source_dir(source)
+
+
 @st.cache_data
 def _visual_model_dirs() -> dict[str, list[str]]:
     """{source: [model_id, ...]} for every source dir holding exp4_visual runs.
 
-    Cached: this globs the results tree and is consulted by three sub-tabs, so
-    without caching it re-scanned the filesystem several times per rerun."""
+    Scans the global :data:`SOURCES` buckets plus the vision-only frontier
+    bucket. Cached: this globs the results tree and is consulted by three
+    sub-tabs, so without caching it re-scanned the filesystem several times per
+    rerun."""
+    scan = {src: cfg["dir"] for src, cfg in SOURCES.items()}
+    scan[VISION_FRONTIER_SOURCE] = VISION_SOURCES[VISION_FRONTIER_SOURCE]["dir"]
     out: dict[str, list[str]] = {}
-    for source, cfg in SOURCES.items():
-        root = cfg["dir"]
+    for source, root in scan.items():
         if not root.exists():
             continue
         models = sorted(
@@ -4621,26 +4678,32 @@ def _visual_model_dirs() -> dict[str, list[str]]:
     return out
 
 
-def _visual_model_dirs_view() -> dict[str, list[str]]:
+def _visual_model_dirs_view(
+    vision_source: str = VISION_CANONICAL_SOURCE,
+) -> dict[str, list[str]]:
     """
-    The exp4_visual sources the current mode may browse.
+    The exp4_visual sources browsable within the selected vision tier.
 
-    Public mode pins the vision views to ``VISION_CANONICAL_SOURCE`` so
-    supervisors cannot switch between result folders (e.g. the exploratory
-    raw-cpu runs); the local research view sees every source with runs.
+    The Frontier tier exposes only ``raw-frontier-visual``. The Local tier
+    exposes every open-weights vision bucket in local research mode (raw,
+    raw-cpu, …), but public mode pins it to ``VISION_CANONICAL_SOURCE`` so
+    supervisors cannot switch to exploratory raw-cpu runs.
     """
     dirs = _visual_model_dirs()
+    if vision_source == VISION_FRONTIER_SOURCE:
+        return {s: m for s, m in dirs.items() if s == VISION_FRONTIER_SOURCE}
+    local = {s: m for s, m in dirs.items() if s != VISION_FRONTIER_SOURCE}
     if _public_mode():
-        return {s: m for s, m in dirs.items() if s == VISION_CANONICAL_SOURCE}
-    return dirs
+        return {s: m for s, m in local.items() if s == VISION_CANONICAL_SOURCE}
+    return local
 
 
 @st.cache_data
 def _load_visual_generations(
-    model_id: str, source: str = DEFAULT_SOURCE
+    model_id: str, source: str = VISION_CANONICAL_SOURCE
 ) -> pd.DataFrame:
     path = (
-        _source_dir(source)
+        _visual_source_dir(source)
         / _model_slug(model_id)
         / "exp4_visual"
         / "generations.jsonl"
@@ -4649,8 +4712,12 @@ def _load_visual_generations(
 
 
 @st.cache_data
-def _load_visual_scores(model_id: str, source: str = DEFAULT_SOURCE) -> pd.DataFrame:
-    path = _source_dir(source) / _model_slug(model_id) / "exp4_visual" / "scores.jsonl"
+def _load_visual_scores(
+    model_id: str, source: str = VISION_CANONICAL_SOURCE
+) -> pd.DataFrame:
+    path = (
+        _visual_source_dir(source) / _model_slug(model_id) / "exp4_visual" / "scores.jsonl"
+    )
     return _jsonl_to_df(path)
 
 
@@ -4720,17 +4787,25 @@ def _visual_predicted_by_regime(
     return out
 
 
-def _viz_accuracy_subtab(responses: pd.DataFrame) -> None:
+def _viz_accuracy_subtab(
+    responses: pd.DataFrame, source: str = VISION_CANONICAL_SOURCE
+) -> None:
     st.markdown(
         "Per-condition accuracy by model and regime. The locking-bias metrics "
         "(`table10`, computed by `14c`) are shown below when present."
     )
+    # Only offer regimes actually present in this tier: hosted APIs are
+    # verbalized-FC only, so the DC-PMI / raw-logprob options would be empty.
+    regimes_present = [r for r in VISUAL_REGIME_ORDER if r in set(responses["regime"])]
+    if not regimes_present:
+        regimes_present = list(VISUAL_REGIME_ORDER)
+    default_regime = "dc_pmi" if "dc_pmi" in regimes_present else regimes_present[0]
     regime = st.selectbox(
         "Regime",
-        VISUAL_REGIME_ORDER,
-        index=VISUAL_REGIME_ORDER.index("dc_pmi"),
+        regimes_present,
+        index=regimes_present.index(default_regime),
         format_func=lambda r: REGIME_LABELS.get(r, r),
-        key="viz_acc_regime",
+        key=f"viz_acc_regime_{source}",
     )
     sub = responses[responses["regime"] == regime]
     acc = _accuracy_table(sub, ["model_id", "image_condition"])
@@ -4752,7 +4827,7 @@ def _viz_accuracy_subtab(responses: pd.DataFrame) -> None:
         fig.update_yaxes(range=[0, 1.05])
         st.plotly_chart(_style_fig(fig), use_container_width=True)
 
-    table10 = _load_table("table10_exp4_visual_accuracy.csv")
+    table10 = _viz_table_tier("table10_exp4_visual_accuracy.csv", source)
     if not table10.empty:
         st.markdown(
             "**`table10` — rates by model × regime × image_condition (Wilson CI)**"
@@ -4770,18 +4845,48 @@ def _viz_figure(name: str, caption: str) -> None:
         st.caption(f"`{name}` not found — run its script to generate it.")
 
 
-def _viz_headline_subtab() -> None:
+def _vision_tier_name(base: str, source: str) -> str:
+    """Insert the ``_frontier`` tier suffix before a table/figure's extension.
+
+    ``table10_exp4_visual_accuracy.csv`` → ``..._accuracy_frontier.csv`` for the
+    frontier tier; unchanged for the open-weights tier."""
+    if source != VISION_FRONTIER_SOURCE:
+        return base
+    stem, _, ext = base.rpartition(".")
+    return f"{stem}_frontier.{ext}"
+
+
+def _viz_figure_tier(base_name: str, caption: str, source: str) -> None:
+    """Render the tier's variant of a figure, or a note when the analysis has no
+    frontier counterpart (scale / regime-agreement views need params / >1
+    regime, which hosted APIs lack)."""
+    if source == VISION_FRONTIER_SOURCE and base_name in VISION_FRONTIER_UNDEFINED_FIGS:
+        st.caption(
+            f"_{caption}_ — not defined for hosted APIs "
+            "(verbalized-FC only: no scoring-regime or parameter-count axis)."
+        )
+        return
+    _viz_figure(_vision_tier_name(base_name, source), caption)
+
+
+def _viz_table_tier(base_csv: str, source: str) -> pd.DataFrame:
+    """Load the tier's variant of a results table (``*_frontier.csv`` on the
+    frontier tier)."""
+    return _load_table(_vision_tier_name(base_csv, source))
+
+
+def _viz_headline_subtab(source: str = VISION_CANONICAL_SOURCE) -> None:
     st.markdown(
         "Headline locking-bias results. The paper-faithful metric "
         "`locked_config_commitment` is defined on the 4 locking-invalid items; "
         "the per-model McNemar (`table06`) is descriptive (N=4), and the "
         "panel mixed-effects model (`table09`) is the powered headline."
     )
-    table06 = _load_table("table06_exp4_visual_paired.csv")
+    table06 = _viz_table_tier("table06_exp4_visual_paired.csv", source)
     if not table06.empty:
         st.markdown("**`table06` — per-model paired McNemar (descriptive)**")
         st.dataframe(table06, hide_index=True, use_container_width=True)
-    table09 = _load_table("table09_exp4_visual_panel.csv")
+    table09 = _viz_table_tier("table09_exp4_visual_panel.csv", source)
     if not table09.empty:
         st.markdown("**`table09` — panel mixed-effects + pooled McNemar (headline)**")
         st.dataframe(table09, hide_index=True, use_container_width=True)
@@ -4789,14 +4894,24 @@ def _viz_headline_subtab() -> None:
         st.caption("Run `python -m src.14b_phase2b_visual_panel` to build table09.")
     c1, c2 = st.columns(2)
     with c1:
-        _viz_figure("fig09_exp4_visual_paired.png", "fig09 · per-model paired effect")
-        _viz_figure("fig12_exp4_visual_accuracy.png", "fig12 · per-condition rates")
+        _viz_figure_tier(
+            "fig09_exp4_visual_paired.png", "fig09 · per-model paired effect", source
+        )
+        _viz_figure_tier(
+            "fig12_exp4_visual_accuracy.png", "fig12 · per-condition rates", source
+        )
     with c2:
-        _viz_figure("fig11_exp4_visual_panel.png", "fig11 · panel coefficient")
-        _viz_figure("fig14_exp4_visual_cross_model_bias.png", "fig14 · bias vs scale")
+        _viz_figure_tier(
+            "fig11_exp4_visual_panel.png", "fig11 · panel coefficient", source
+        )
+        _viz_figure_tier(
+            "fig14_exp4_visual_cross_model_bias.png", "fig14 · bias vs scale", source
+        )
 
 
-def _viz_diagram_subtab(responses: pd.DataFrame) -> None:
+def _viz_diagram_subtab(
+    responses: pd.DataFrame, vision_source: str = VISION_CANONICAL_SOURCE
+) -> None:
     st.markdown(
         "The two diagrams a model saw for each Exp 4 item, side by side, with "
         "each regime's pick under each condition. Every verbal inference was "
@@ -4833,13 +4948,13 @@ def _viz_diagram_subtab(responses: pd.DataFrame) -> None:
             hide_index=True,
             use_container_width=True,
         )
-    model_dirs = _visual_model_dirs_view()
+    model_dirs = _visual_model_dirs_view(vision_source)
     if not model_dirs:
         st.info("No exp4_visual runs found under results/.")
         return
     sources = list(model_dirs.keys())
     c0, c1, c2 = st.columns([1, 2, 2])
-    source = c0.selectbox("Source", sources, key="viz_diag_src")
+    source = c0.selectbox("Source", sources, key=f"viz_diag_src_{vision_source}")
     models = model_dirs[source]
     model_id = c1.selectbox(
         "Model", models, format_func=_short_model, key="viz_diag_model"
@@ -5707,7 +5822,7 @@ def _render_visual_rapid_review(
     _visual_rapid_fragment()
 
 
-def _viz_labeling_subtab() -> None:
+def _viz_labeling_subtab(vision_source: str = VISION_CANONICAL_SOURCE) -> None:
     st.markdown(
         "Audit the verbalized-FC parse on the vision generations and record a "
         "verdict — same workflow as the Phase-1 **Parse Audit** tab (a triage "
@@ -5716,13 +5831,13 @@ def _viz_labeling_subtab() -> None:
         "`results/parse_audit/parse_audit_labels_visual.csv`; apply them with "
         "`python -m src.13c_apply_human_labels_visual`."
     )
-    model_dirs = _visual_model_dirs_view()
+    model_dirs = _visual_model_dirs_view(vision_source)
     if not model_dirs:
         st.info("No exp4_visual runs found under results/.")
         return
 
     c0, c1 = st.columns([1, 3])
-    source = c0.selectbox("Source", list(model_dirs), key="vaudit_src")
+    source = c0.selectbox("Source", list(model_dirs), key=f"vaudit_src_{vision_source}")
     models_all = model_dirs[source]
     models = c1.multiselect(
         "Models",
@@ -5772,16 +5887,18 @@ def _viz_labeling_subtab() -> None:
     _render_visual_labels_panel()
 
 
-def _viz_supplementary_subtab() -> None:
+def _viz_supplementary_subtab(source: str = VISION_CANONICAL_SOURCE) -> None:
     st.markdown("Cross-regime agreement and the vision↔human accuracy correlation.")
-    _viz_figure(
+    _viz_figure_tier(
         "fig13_exp4_visual_regime_agreement.png",
         "fig13 · inter-regime agreement (per model × condition)",
+        source,
     )
-    t11 = _load_table("table11_exp4_visual_regime_agreement.csv")
-    if not t11.empty:
-        with st.expander("table11 — regime agreement"):
-            st.dataframe(t11, hide_index=True, use_container_width=True)
+    if source != VISION_FRONTIER_SOURCE:
+        t11 = _viz_table_tier("table11_exp4_visual_regime_agreement.csv", source)
+        if not t11.empty:
+            with st.expander("table11 — regime agreement"):
+                st.dataframe(t11, hide_index=True, use_container_width=True)
     st.divider()
     st.warning(
         "Human Exp 4 is **between-subjects** (locked-group vs nonlocked-group saw "
@@ -5789,26 +5906,29 @@ def _viz_supplementary_subtab() -> None:
         "below is a per-item **accuracy** correlation only — no item-level human "
         "*bias* correlation is claimed (see methodology, 2026-06-22)."
     )
-    _viz_figure(
+    _viz_figure_tier(
         "fig15_exp4_visual_human_correlation.png",
         "fig15 · per-item vision↔human accuracy (Exp 4)",
+        source,
     )
-    t13 = _load_table("table13_exp4_visual_human_correlation.csv")
+    t13 = _viz_table_tier("table13_exp4_visual_human_correlation.csv", source)
     if not t13.empty:
         with st.expander("table13 — human correlation"):
             st.dataframe(t13, hide_index=True, use_container_width=True)
 
 
-def _viz_raw_subtab() -> None:
+def _viz_raw_subtab(vision_source: str = VISION_CANONICAL_SOURCE) -> None:
     st.markdown(
         "Low-level exp4_visual JSONL drill-down for any (model, item, condition)."
     )
-    model_dirs = _visual_model_dirs_view()
+    model_dirs = _visual_model_dirs_view(vision_source)
     if not model_dirs:
         st.info("No exp4_visual runs found under results/.")
         return
     c0, c1, c2, c3 = st.columns([1, 2, 2, 1])
-    source = c0.selectbox("Source", list(model_dirs.keys()), key="viz_raw_src")
+    source = c0.selectbox(
+        "Source", list(model_dirs.keys()), key=f"viz_raw_src_{vision_source}"
+    )
     model_id = c1.selectbox(
         "Model", model_dirs[source], format_func=_short_model, key="viz_raw_model"
     )
@@ -5862,13 +5982,56 @@ def _viz_raw_subtab() -> None:
         st.info("No scores file for this model.")
 
 
+def _vision_available_panels() -> dict[str, str]:
+    """{panel_label: vision_source} for the vision tiers that have runs on disk,
+    in :data:`VISION_PANEL_TO_SOURCE` order (Local first)."""
+    present = _visual_model_dirs()
+    local_present = any(s != VISION_FRONTIER_SOURCE for s in present)
+    out: dict[str, str] = {}
+    for panel, src in VISION_PANEL_TO_SOURCE.items():
+        if (src == VISION_FRONTIER_SOURCE and src in present) or (
+            src == VISION_CANONICAL_SOURCE and local_present
+        ):
+            out[panel] = src
+    return out
+
+
 def _tab_vision() -> None:
-    responses = _load_visual_responses()
+    # Vision has two never-pooled tiers: open-weights (results/raw) and hosted-API
+    # frontier (results/raw-frontier-visual). This tier radio is deliberately
+    # independent of the sidebar Local/Frontier panel (which maps to the *text*
+    # buckets raw-tok1024 / raw-frontier): the vision tiers point at different
+    # dirs and different responses CSVs. Frontier is verbalized-FC only, so its
+    # scale- and regime-based views have no counterpart (shown as a note).
+    panels = _vision_available_panels()
+    if len(panels) > 1:
+        panel = st.radio(
+            "Vision tier",
+            list(panels),
+            horizontal=True,
+            key="viz_tier",
+            help=(
+                "Open-weights vision models (results/raw) vs hosted-API frontier "
+                "models. Never pooled: hosted APIs are verbalized-FC only, with "
+                "no logprob-scored regimes and no parameter count."
+            ),
+        )
+    else:
+        panel = next(iter(panels), VISION_PANEL_LOCAL)
+    source = panels.get(panel, VISION_CANONICAL_SOURCE)
+
+    responses = _load_visual_responses(source)
     if responses.empty:
+        script = (
+            "python -m src.13_compute_phase2b_visual_responses "
+            "--results-raw results/raw-frontier-visual "
+            "--output data/processed/exp4_visual_responses_frontier.csv"
+            if source == VISION_FRONTIER_SOURCE
+            else "python -m src.13_compute_phase2b_visual_responses"
+        )
         st.info(
-            "No vision responses found. Run "
-            "`python -m src.13_compute_phase2b_visual_responses` once the "
-            "exp4_visual runs are in `results/raw/`."
+            f"No vision responses for this tier. Run `{script}` once the "
+            "exp4_visual runs are in place."
         )
         return
     n_models = responses["model_id"].nunique()
@@ -5883,8 +6046,16 @@ def _tab_vision() -> None:
         if n_human
         else "vision: automatic parser (no human overlay yet)"
     )
+    tier_note = (
+        " · hosted-API tier (verbalized-FC only)"
+        if source == VISION_FRONTIER_SOURCE
+        else ""
+    )
     st.markdown(
-        _pill(f"{n_models} model(s)  ·  {badge}", ACCENT if n_human else SYS_GRAY),
+        _pill(
+            f"{n_models} model(s)  ·  {badge}{tier_note}",
+            ACCENT if n_human else SYS_GRAY,
+        ),
         unsafe_allow_html=True,
     )
     # Lazy sub-tabs: ``st.tabs`` renders *every* tab body on every rerun, so a
@@ -5893,12 +6064,12 @@ def _tab_vision() -> None:
     # selected view per rerun — ~6x less work per interaction — while keeping a
     # tab-like UI. Sub-tab widget keys stay unique, so no element-key clashes.
     subtabs = {
-        "Accuracy & bias": lambda: _viz_accuracy_subtab(responses),
-        "Locking-bias headline": _viz_headline_subtab,
-        "Diagrams": lambda: _viz_diagram_subtab(responses),
-        "Parse audit & labeling": _viz_labeling_subtab,
-        "Cross-regime & humans": _viz_supplementary_subtab,
-        "Raw inspector": _viz_raw_subtab,
+        "Accuracy & bias": lambda: _viz_accuracy_subtab(responses, source),
+        "Locking-bias headline": lambda: _viz_headline_subtab(source),
+        "Diagrams": lambda: _viz_diagram_subtab(responses, source),
+        "Parse audit & labeling": lambda: _viz_labeling_subtab(source),
+        "Cross-regime & humans": lambda: _viz_supplementary_subtab(source),
+        "Raw inspector": lambda: _viz_raw_subtab(source),
     }
     if _public_mode():
         # The labelling sub-tab is the dashboard's only vision write path
@@ -7798,7 +7969,9 @@ def _as01(series: pd.Series) -> pd.Series:
     # .map (not .replace) to avoid the pandas 2.x replace-downcast FutureWarning;
     # every value a rate column can hold is covered, so no cell becomes spurious NaN.
     return pd.to_numeric(
-        series.map({True: 1.0, False: 0.0, "True": 1.0, "False": 0.0, 0: 0.0, 1: 1.0}),
+        series.map(
+            {True: 1.0, False: 0.0, "True": 1.0, "False": 0.0, 0: 0.0, 1: 1.0}
+        ),
         errors="coerce",
     )
 
@@ -8046,9 +8219,7 @@ def _gradient_table(
     if green_pct:
         styler = styler.background_gradient(cmap="Blues", subset=green_pct)
     if red_cols:
-        styler = styler.background_gradient(
-            cmap="Reds", subset=red_cols, vmin=0.0, vmax=1.0
-        )
+        styler = styler.background_gradient(cmap="Reds", subset=red_cols, vmin=0.0, vmax=1.0)
     return styler
 
 
@@ -8075,14 +8246,7 @@ def _rze_feature_signature(features: pd.DataFrame, sel_models: list[str]) -> Non
         st.info("No rows for this condition.")
         return
     dens = [c for c in _SIGNATURE_DENSITY_COLS if c in agg.columns]
-    cols = [
-        "model_id",
-        "n_items",
-        *dens,
-        "commit_rate",
-        "truncation_rate",
-        "degenerate_rate",
-    ]
+    cols = ["model_id", "n_items", *dens, "commit_rate", "truncation_rate", "degenerate_rate"]
     agg = agg.sort_values("necessity_negation_per_1k", ascending=False)
     disp = agg[cols].rename(columns={"model_id": "Model", **_SIGNATURE_LABELS})
     disp["Model"] = disp["Model"].map(_short_model)
@@ -8109,8 +8273,8 @@ def _rze_locking_signature(
     """H1 in the trace: necessity affirmation vs negation on invalid locking items."""
     st.markdown(
         "**H1 — Locking signature in the trace.** On the invalid *locking* circle "
-        'items, `Necessity+` ("the circles **must** intersect") is the surface '
-        'trace of committing to the lure; `Necessity−` ("not necessarily") is '
+        "items, `Necessity+` (\"the circles **must** intersect\") is the surface "
+        "trace of committing to the lure; `Necessity−` (\"not necessarily\") is "
         "resisting it. Models toward the upper-left commit more; colour shows "
         "whether that costs accuracy on those very items."
     )
@@ -8138,9 +8302,7 @@ def _rze_locking_signature(
         & acc_resp["is_locking"].eq(True)
         & (acc_resp["cot_condition"] == cot)
     ]
-    acc = _accuracy_table(acc_items, ["model_id"], graded=True)[
-        ["model_id", "accuracy"]
-    ]
+    acc = _accuracy_table(acc_items, ["model_id"], graded=True)[["model_id", "accuracy"]]
     grp = grp.merge(acc, on="model_id", how="left")
     grp["Model"] = grp["model_id"].map(_short_model)
     fig = px.scatter(
@@ -8189,14 +8351,7 @@ def _rze_truncation(effort_agg: pd.DataFrame, sel_models: list[str]) -> None:
     agg["Condition"] = agg["cot_condition"].map(lambda c: COT_LABELS.get(c, c))
     agg = agg.sort_values(["truncation_rate", "degenerate_rate"], ascending=False)
     disp = agg[
-        [
-            "Model",
-            "Condition",
-            "n_items",
-            "truncation_rate",
-            "degenerate_rate",
-            "stub_rate",
-        ]
+        ["Model", "Condition", "n_items", "truncation_rate", "degenerate_rate", "stub_rate"]
     ].rename(columns=_SIGNATURE_LABELS)
     styler = disp.style.format(
         {"Truncated": "{:.0%}", "Degenerate": "{:.0%}", "Empty/stub": "{:.0%}"}
@@ -8310,8 +8465,11 @@ def main() -> None:
     filtered = _sidebar_filters(responses)
 
     # Public/hosted view: the supervisor-selected tabs, with every folder
-    # choice pinned to the canonical Phase-1 source. Parse Audit / Item Browser
-    # (labelling workflows) and the Figures gallery are local-only.
+    # choice pinned to the canonical Phase-1 source. The Results Explorer is
+    # included: it re-slices the canonical raw-tok1024 analyses on any model
+    # subset (its slow mixed-model fits stay button-gated, so tab load is cheap).
+    # The parser/labelling workflows (Parse Audit, Reasoning Audit, Item Browser)
+    # and the Figures gallery remain local-only.
     if public:
         # `filtered` already follows the Panel toggle (the sidebar cascade
         # applied it). Re-derive the same pin here for the tabs that bypass the
@@ -8328,6 +8486,7 @@ def main() -> None:
             tab_choice,
             tab_rze,
             tab_stats,
+            tab_expl,
             tab_raw,
             tab_vis,
         ) = st.tabs(
@@ -8337,6 +8496,7 @@ def main() -> None:
                 "Choice dist. (Exp 2)",
                 "Reasoning & Effort",
                 "Statistical Results",
+                "Results Explorer",
                 "Raw Inspector",
                 "Vision (Exp 4)",
             ]
@@ -8364,6 +8524,10 @@ def main() -> None:
                     "model specification rather than this one re-pointed."
                 )
             _tab_statistics(resp_local, stimuli)
+        with tab_expl:
+            # Pinned to the canonical local bucket by _explorer_canonical_responses,
+            # so it ignores the Panel toggle (same as the full-mode dispatch).
+            _tab_results_explorer(stimuli)
         with tab_raw:
             _tab_raw(resp_panel)
         with tab_vis:

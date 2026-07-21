@@ -38,11 +38,13 @@ Inputs
     data/processed/exp2_choice_per_item.csv       (Local panel, Choice dist.)
     data/processed/exp2_choice_per_item_frontier.csv   (Frontier panel)
     data/processed/exp4_visual_responses.csv      (+ *_labeled.csv overlay)
+    data/processed/exp4_visual_responses_frontier.csv  (Vision Frontier tier)
     data/processed/exp4_visual_manifest.csv
     data/processed/exp4_diagrams_png/*.png
     results/raw-tok1024/<model_slug>/{generations,scores}.jsonl
     results/raw-frontier/<model_slug>/{generations,scores}.jsonl
     results/raw/<model_slug>/exp4_visual/{generations,scores}.jsonl
+    results/raw-frontier-visual/<model_slug>/exp4_visual/generations.jsonl
     results/tables/*.csv
     results/figures/fig{09,11,12,13,14,15}_exp4_visual_*.png
 

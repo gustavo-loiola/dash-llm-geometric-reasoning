@@ -86,6 +86,22 @@ VISUAL_RESPONSES_LABELED: Path = DATA_PROCESSED / "exp4_visual_responses_labeled
 VISUAL_PARSE_AUDIT_LABELS: Path = PARSE_AUDIT_DIR / "parse_audit_labels_visual.csv"
 VISUAL_PARSE_AUDIT_WORKLIST: Path = DATA_PROCESSED / "parse_audit_worklist_visual.csv"
 
+# Frontier (hosted-API) vision tier, the Exp-4 analogue of RESULTS_RAW_FRONTIER.
+# Kept in its own bucket and never pooled with the open-weights vision runs
+# (results/raw): hosted chat APIs are verbalized-FC only (no candidate scoring,
+# so no raw_logprob / DC-PMI regimes) and carry no parameter count, so the
+# scale- and regime-based Exp-4 analyses are undefined for them. The dashboard
+# shows them under a separate Local/Frontier panel toggle. See
+# docs/methodology_decisions.md (2026-07-21 frontier-vision entry).
+RESULTS_RAW_FRONTIER_VISUAL: Path = RESULTS / "raw-frontier-visual"
+VISUAL_RESPONSES_FRONTIER: Path = DATA_PROCESSED / "exp4_visual_responses_frontier.csv"
+VISUAL_RESPONSES_FRONTIER_LABELED: Path = (
+    DATA_PROCESSED / "exp4_visual_responses_frontier_labeled.csv"
+)
+VISUAL_PARSE_AUDIT_WORKLIST_FRONTIER: Path = (
+    DATA_PROCESSED / "parse_audit_worklist_visual_frontier.csv"
+)
+
 RANDOM_SEED: int = 42
 
 #: The replicate index of a single draw, and of every row written before

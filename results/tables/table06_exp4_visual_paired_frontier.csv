@@ -1,0 +1,16 @@
+model_id,regime,metric,n_paired,n_bias_locked,n_bias_nonlocked,rate_locked,rate_nonlocked,rate_diff,rate_diff_ci_lower,rate_diff_ci_upper,mcnemar_b,mcnemar_c,mcnemar_p_value
+claude-opus-4-8,verbalized_fc,accuracy,16,15,15,0.9375,0.9375,0.0,-0.17323797804370974,0.17323797804370974,1,1,1.0
+claude-opus-4-8,verbalized_fc,topological_commitment,8,0,0,0.0,0.0,0.0,0.0,0.0,0,0,1.0
+claude-opus-4-8,verbalized_fc,locked_config_commitment,4,0,0,0.0,0.0,0.0,0.0,0.0,0,0,1.0
+claude-sonnet-5,verbalized_fc,accuracy,15,14,12,0.9333333333333333,0.8,-0.1333333333333333,-0.3858006800794004,0.11913401341273369,3,1,0.625
+claude-sonnet-5,verbalized_fc,topological_commitment,8,0,1,0.0,0.125,0.125,-0.10417230376766187,0.35417230376766184,0,1,1.0
+claude-sonnet-5,verbalized_fc,locked_config_commitment,4,0,1,0.0,0.25,0.25,-0.17434465027856438,0.6743446502785644,0,1,1.0
+gemini-3.5-flash,verbalized_fc,accuracy,13,13,13,1.0,1.0,0.0,0.0,0.0,0,0,1.0
+gemini-3.5-flash,verbalized_fc,topological_commitment,6,0,0,0.0,0.0,0.0,0.0,0.0,0,0,1.0
+gemini-3.5-flash,verbalized_fc,locked_config_commitment,2,0,0,0.0,0.0,0.0,0.0,0.0,0,0,1.0
+gpt-5.6-luna,verbalized_fc,accuracy,16,12,12,0.75,0.75,0.0,0.0,0.0,0,0,1.0
+gpt-5.6-luna,verbalized_fc,topological_commitment,8,4,4,0.5,0.5,0.0,0.0,0.0,0,0,1.0
+gpt-5.6-luna,verbalized_fc,locked_config_commitment,4,3,3,0.75,0.75,0.0,0.0,0.0,0,0,1.0
+gpt-5.6-terra,verbalized_fc,accuracy,16,11,12,0.6875,0.75,0.0625,-0.056107935488905636,0.18110793548890564,0,1,1.0
+gpt-5.6-terra,verbalized_fc,topological_commitment,8,5,4,0.625,0.5,-0.125,-0.35417230376766184,0.10417230376766187,1,0,1.0
+gpt-5.6-terra,verbalized_fc,locked_config_commitment,4,4,4,1.0,1.0,0.0,0.0,0.0,0,0,1.0
