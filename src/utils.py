@@ -21,6 +21,7 @@ from pathlib import Path
 import pandas as pd
 
 from src.config import (
+    DEFAULT_REPLICATE,
     RESPONSES,
     RESPONSES_LABELED,
     VISUAL_RESPONSES,
@@ -210,8 +211,8 @@ def _max_new_tokens_of(row: pd.Series) -> int:
 
 def dedupe_generations(gens: pd.DataFrame) -> pd.DataFrame:
     """
-    Keep one row per ``(item_id, variant)`` — the one with the largest
-    ``max_new_tokens``; tie-broken by latest ``timestamp_utc``.
+    Keep one row per ``(item_id, variant, replicate)`` — the one with the
+    largest ``max_new_tokens``; tie-broken by latest ``timestamp_utc``.
 
     Rationale: when ``--max-new-tokens`` was bumped between runs (256 → 512 →
     1024), the cache stores all variants as separate rows on purpose. Both the
@@ -219,26 +220,43 @@ def dedupe_generations(gens: pd.DataFrame) -> pd.DataFrame:
     informative one, identically, so a featurised generation matches the row
     step 03 parsed (their ``gen_text_sha256`` align).
 
+    ``replicate`` joined the key on 2026-07-17 (G-d). It is deliberately part of
+    the *identity* of a row, not of the tie-break: replicates are repeat draws at
+    the SAME budget, so they tie on ``_mnt`` and the timestamp tie-break would
+    have silently kept the last one and dropped the rest — discarding paid draws
+    and reporting a clean single row. Frames without the column read as
+    ``DEFAULT_REPLICATE``, so every existing single-draw dataset dedupes exactly
+    as it did before.
+
     Parameters
     ----------
     gens : pd.DataFrame
         Generation rows for one model, with ``variant`` already normalized
-        (missing → ``"full"``). Empty frames pass through unchanged.
+        (missing → ``"full"``). A missing ``replicate`` column is treated as all
+        ``DEFAULT_REPLICATE``. Empty frames pass through unchanged.
 
     Returns
     -------
     pd.DataFrame
-        One row per ``(item_id, variant)``, index reset.
+        One row per ``(item_id, variant, replicate)``, index reset.
     """
     if gens.empty:
         return gens
     gens = gens.copy()
+    if "replicate" not in gens.columns:
+        gens["replicate"] = DEFAULT_REPLICATE
+    else:
+        gens["replicate"] = (
+            pd.to_numeric(gens["replicate"], errors="coerce")
+            .fillna(DEFAULT_REPLICATE)
+            .astype(int)
+        )
     gens["_mnt"] = gens.apply(_max_new_tokens_of, axis=1)
     gens = gens.sort_values(
-        ["item_id", "variant", "_mnt", "timestamp_utc"],
-        ascending=[True, True, False, False],
+        ["item_id", "variant", "replicate", "_mnt", "timestamp_utc"],
+        ascending=[True, True, True, False, False],
     )
-    gens = gens.drop_duplicates(["item_id", "variant"], keep="first")
+    gens = gens.drop_duplicates(["item_id", "variant", "replicate"], keep="first")
     return gens.drop(columns=["_mnt"]).reset_index(drop=True)
 
 

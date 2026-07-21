@@ -86,10 +86,12 @@ if str(_ROOT) not in sys.path:
 from src.config import (  # noqa: E402
     DATA_PROCESSED,
     PARSE_AUDIT_WORKLIST,
+    PARSE_AUDIT_WORKLIST_FRONTIER,
     RESPONSES,
     RESPONSES_FRONTIER,
     RESPONSES_FRONTIER_LABELED,
     RESPONSES_LABELED,
+    RESPONSES_NATIVE_EFFORT,
     RESPONSES_TOK256,
     RESPONSES_TOK256_LABELED,
     RESULTS,
@@ -234,8 +236,16 @@ COT_LABELS: dict[str, str] = {
     "no_cot": "No CoT",
     "cot": "CoT",
     "think": "Native <think>",
+    # A fourth arm used only by the Reasoning & Effort tab: the frontier no-CoT
+    # prompt with provider reasoning ON, measurable by token count only (no
+    # readable trace). Deliberately NOT added to COT_ORDER — the parse audit,
+    # Model Overview and _cot_radio assume the three-rung ladder.
+    "native_effort": "Native effort (no trace)",
 }
 COT_ORDER: tuple[str, ...] = ("no_cot", "cot", "think")
+# The reasoning-effort ladder, which extends COT_ORDER with the native-effort
+# arm. Local by construction never populates the last rung.
+LADDER_ORDER: tuple[str, ...] = ("no_cot", "cot", "think", "native_effort")
 REGIME_ORDER: tuple[str, ...] = ("verbalized_fc", "raw_logprob", "dc_pmi")
 
 # Options of the scoring-regime radio. "Native" is NOT a stored regime value: it
@@ -491,27 +501,103 @@ def _wilson_ci(n_correct: int, n_total: int, z: float = 1.96) -> tuple[float, fl
     return float(max(0.0, center - margin)), float(min(1.0, center + margin))
 
 
-def _accuracy_table(df: pd.DataFrame, groupby: list[str]) -> pd.DataFrame:
+def _proportion_ci(values: pd.Series, z: float = 1.96) -> tuple[float, float]:
     """
-    Compute accuracy and Wilson 95% CI per group.
+    95% CI for the mean of per-item accuracy scores.
 
-    Only rows where ``correct_bool`` is non-null are counted.
+    Parameters
+    ----------
+    values : pd.Series
+        Per-item accuracy in [0, 1]: 0/1 for a single-draw item, a graded
+        proportion for a replicated item (fraction of parsed draws correct).
+    z : float
+        Normal quantile for the interval (default 1.96 ≈ 95%).
+
+    Returns
+    -------
+    tuple[float, float]
+        (lower, upper), clipped to [0, 1].
+
+    Notes
+    -----
+    When every value is 0 or 1 (all Local rows, and any Frontier model run once)
+    this is the exact Wilson score interval, so those CIs stay byte-identical to
+    the pre-replicate dashboard. When the group holds graded proportions (a
+    replicated Frontier model that flip-flopped across draws) Wilson's binomial
+    assumption no longer holds, so we report a normal-approximation interval on
+    the item-level mean instead.
     """
-    valid = df.dropna(subset=["correct_bool"])
-    grp = (
-        valid.groupby(groupby)
-        .agg(n_correct=("correct_bool", "sum"), n_total=("correct_bool", "count"))
-        .reset_index()
+    vals = values.astype(float)
+    n_items = int(len(vals))
+    if n_items == 0:
+        return (float("nan"), float("nan"))
+    if bool(((vals == 0.0) | (vals == 1.0)).all()):
+        return _wilson_ci(int(vals.sum()), n_items, z)
+    mean = float(vals.mean())
+    standard_error = float(vals.std(ddof=1) / np.sqrt(n_items)) if n_items > 1 else 0.0
+    return (max(0.0, mean - z * standard_error), min(1.0, mean + z * standard_error))
+
+
+def _accuracy_table(
+    df: pd.DataFrame, groupby: list[str], graded: bool = False
+) -> pd.DataFrame:
+    """
+    Compute per-group accuracy and its 95% CI.
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        Response rows, one per (item, regime, cot). Must carry ``correct_bool``;
+        ``proportion_correct`` is required only when ``graded`` is True.
+    groupby : list[str]
+        Columns to aggregate over (e.g. ``["model_id", "regime", "cot_condition"]``).
+    graded : bool
+        When True and ``proportion_correct`` is present, each item's score is the
+        fraction of its parsed replicate draws that were correct, rather than the
+        majority-vote ``correct_bool``. For single-draw data (every
+        ``n_replicates == 1``: all Local rows and any Frontier model run once)
+        ``proportion_correct`` equals ``correct_bool``, so the two modes coincide;
+        the flag only changes the replicated Frontier ``think`` arms
+        (deepseek/qwen), where it stops re-binarising the graded per-item score
+        the replicates were collected to produce. Default False preserves the
+        original behaviour for callers whose schema lacks replicate columns
+        (e.g. the Exp-4 vision view).
+
+    Returns
+    -------
+    pd.DataFrame
+        Columns: the ``groupby`` keys, ``n_correct`` (sum of the scored DV),
+        ``n_total`` (item count), ``accuracy`` (mean DV), ``ci_lo``, ``ci_hi``.
+
+    Notes
+    -----
+    Rows whose DV is null (nothing parsed for that item) are dropped: a parse
+    failure is a missing observation, never a wrong answer. See
+    ``src/03_compute_phase1_responses.py`` ``_aggregate_replicates`` and
+    docs/methodology_decisions.md (2026-07-17).
+    """
+    dv = (
+        "proportion_correct"
+        if graded and "proportion_correct" in df.columns
+        else "correct_bool"
     )
-    grp["accuracy"] = grp["n_correct"] / grp["n_total"]
-    ci = grp.apply(
-        lambda r: pd.Series(
-            _wilson_ci(int(r["n_correct"]), int(r["n_total"])),
-            index=["ci_lo", "ci_hi"],
-        ),
-        axis=1,
-    )
-    return pd.concat([grp, ci], axis=1)
+    valid = df.dropna(subset=[dv])
+    columns = [*groupby, "n_correct", "n_total", "accuracy", "ci_lo", "ci_hi"]
+    records: list[dict] = []
+    for keys, sub in valid.groupby(groupby):
+        key_tuple = keys if isinstance(keys, tuple) else (keys,)
+        scores = sub[dv].astype(float)
+        ci_lo, ci_hi = _proportion_ci(scores)
+        record = dict(zip(groupby, key_tuple))
+        record.update(
+            n_correct=float(scores.sum()),
+            n_total=int(len(scores)),
+            accuracy=float(scores.mean()),
+            ci_lo=ci_lo,
+            ci_hi=ci_hi,
+        )
+        records.append(record)
+    return pd.DataFrame(records, columns=columns)
 
 
 def _render_problem(
@@ -728,9 +814,22 @@ def _responses_parse_lookup(source: str) -> dict[tuple[str, str, str], tuple]:
 
 @st.cache_data
 def _load_worklist() -> pd.DataFrame:
-    if PARSE_AUDIT_WORKLIST.exists():
-        return pd.read_csv(PARSE_AUDIT_WORKLIST, encoding="utf-8")
-    return pd.DataFrame()
+    """
+    Concatenated parse-audit worklist across the local and frontier panels.
+
+    Each panel's worklist is built and stored separately (src/03b run once per
+    responses file); they carry disjoint model ids. Merging them here is safe
+    because _worklist_join inner-joins on (model_id, item_id, variant), so the
+    active panel's response frame keeps only its own rows.
+    """
+    frames = [
+        pd.read_csv(path, encoding="utf-8")
+        for path in (PARSE_AUDIT_WORKLIST, PARSE_AUDIT_WORKLIST_FRONTIER)
+        if path.exists()
+    ]
+    if not frames:
+        return pd.DataFrame()
+    return pd.concat(frames, ignore_index=True)
 
 
 @st.cache_data
@@ -2284,15 +2383,63 @@ def _tab_exp2_choice(source: str = DEFAULT_SOURCE) -> None:
                 )
 
 
+def _overview_key_results(df: pd.DataFrame, dv: str) -> dict:
+    """
+    Headline metrics recomputed for the currently filtered selection.
+
+    Returns the **locking gap** (accuracy on invalid locking circle items minus
+    invalid non-locking circle items; negative is the human-like direction —
+    same sign convention as ``locking_accuracy_gap`` in the Model Overview), the
+    **CoT effect** (accuracy with any chain-of-thought minus No-CoT), and the
+    **best / worst model** by accuracy. The locking gap stays within the circle
+    family (never pooled with point-conclusion items). Any value whose slice is
+    empty is ``NaN`` / ``None``.
+    """
+    out: dict = {
+        "locking_gap": float("nan"),
+        "cot_effect": float("nan"),
+        "best": None,
+        "best_acc": float("nan"),
+        "worst": None,
+        "worst_acc": float("nan"),
+    }
+    valid = df.dropna(subset=[dv])
+    needed = {"validity", "is_locking", "cot_condition", "inference_family"}
+    if valid.empty or not needed.issubset(valid.columns):
+        return out
+    circle_inv = valid[
+        _invalid_mask(valid) & valid["inference_family"].eq("circle_conclusion")
+    ]
+    lock = circle_inv[circle_inv["is_locking"].eq(True)]
+    nonlock = circle_inv[circle_inv["is_locking"].eq(False)]
+    if not lock.empty and not nonlock.empty:
+        out["locking_gap"] = float(lock[dv].mean() - nonlock[dv].mean())
+    no_cot = valid[valid["cot_condition"] == "no_cot"]
+    with_cot = valid[valid["cot_condition"].isin(["cot", "think"])]
+    if not no_cot.empty and not with_cot.empty:
+        out["cot_effect"] = float(with_cot[dv].mean() - no_cot[dv].mean())
+    per_model = valid.groupby("model_id")[dv].mean()
+    if not per_model.empty:
+        out["best"] = _short_model(per_model.idxmax())
+        out["best_acc"] = float(per_model.max())
+        out["worst"] = _short_model(per_model.idxmin())
+        out["worst_acc"] = float(per_model.min())
+    return out
+
+
 def _tab_overview(df: pd.DataFrame, human_agg: pd.DataFrame) -> None:
     if df.empty:
         st.info("No data matches the current filters.")
         return
 
-    valid_rows = df.dropna(subset=["correct_bool"])
-    mean_acc = (
-        valid_rows["correct_bool"].mean() if not valid_rows.empty else float("nan")
+    # Graded DV where available: proportion_correct == correct_bool for every
+    # single-draw row (all Local, and Frontier models run once), so this only
+    # changes the replicated Frontier arms. See _accuracy_table(graded=...).
+    acc_dv = (
+        "proportion_correct" if "proportion_correct" in df.columns else "correct_bool"
     )
+    valid_rows = df.dropna(subset=[acc_dv])
+    mean_acc = valid_rows[acc_dv].mean() if not valid_rows.empty else float("nan")
     fc_rows = df[df["regime"] == "verbalized_fc"]
     parse_rate = (
         fc_rows["predicted_index"].notna().mean() if not fc_rows.empty else float("nan")
@@ -2307,11 +2454,38 @@ def _tab_overview(df: pd.DataFrame, human_agg: pd.DataFrame) -> None:
         f"{parse_rate:.1%}" if not np.isnan(parse_rate) else "—",
     )
 
+    # Key-result strip: three headline numbers that recompute under the sidebar
+    # filters, so the landing view answers "what does the current selection say?"
+    key = _overview_key_results(df, acc_dv)
+    k1, k2, k3 = st.columns(3)
+    k1.metric(
+        "Locking gap (circle: lock − non)",
+        f"{key['locking_gap']:+.1%}" if not np.isnan(key["locking_gap"]) else "—",
+        help="Accuracy on invalid *locking* circle items minus invalid "
+        "non-locking circle items. Negative is the human-like direction (worse "
+        "on locking). Within the circle family only.",
+    )
+    k2.metric(
+        "CoT effect (any CoT − No-CoT)",
+        f"{key['cot_effect']:+.1%}" if not np.isnan(key["cot_effect"]) else "—",
+        help="Mean accuracy with CoT or native <think> minus No-CoT, over the "
+        "current selection.",
+    )
+    if key["best"] is not None:
+        k3.metric(
+            f"Best model: {key['best']}",
+            f"{key['best_acc']:.1%}",
+            delta=f"worst: {key['worst']} ({key['worst_acc']:.0%})",
+            delta_color="off",
+        )
+    else:
+        k3.metric("Best / worst model", "—")
+
     st.markdown("---")
 
     # Accuracy by model × regime × CoT
     st.subheader("Accuracy by model, regime and CoT condition")
-    acc = _accuracy_table(df, ["model_id", "regime", "cot_condition"])
+    acc = _accuracy_table(df, ["model_id", "regime", "cot_condition"], graded=True)
     acc["model_short"] = acc["model_id"].map(_short_model)
     acc["regime_label"] = acc["regime"].map(lambda r: REGIME_LABELS.get(r, r))
     acc["cot_label"] = acc["cot_condition"].map(lambda c: COT_LABELS.get(c, c))
@@ -2361,9 +2535,23 @@ def _tab_overview(df: pd.DataFrame, human_agg: pd.DataFrame) -> None:
 
     st.plotly_chart(fig, use_container_width=True)
 
+    if "n_replicates" in df.columns and (df["n_replicates"] > 1).any():
+        n_replicated_models = int(df.loc[df["n_replicates"] > 1, "model_id"].nunique())
+        st.caption(
+            f"**Graded scoring for replicated models.** {n_replicated_models} model(s) "
+            "in this view were queried several times per item (repeat draws to average "
+            "out hosted-API nondeterminism). Their bars use each item's *proportion of "
+            "parsed draws correct*, not a majority vote of those draws: an item answered "
+            "correctly on 2 of 3 draws counts as 0.67, not 1. Single-draw models are "
+            "unchanged. CIs for a graded model are a normal approximation on the "
+            "item-level mean rather than the Wilson interval used elsewhere."
+        )
+
     # Accuracy by validity × family, faceted by model
     st.subheader("Accuracy by validity and inference family")
-    acc2 = _accuracy_table(df, ["model_id", "validity", "inference_family"])
+    acc2 = _accuracy_table(
+        df, ["model_id", "validity", "inference_family"], graded=True
+    )
     acc2["model_short"] = acc2["model_id"].map(_short_model)
     acc2["family_label"] = acc2["inference_family"].map(
         lambda f: FAMILY_LABELS.get(f, f)
@@ -5867,6 +6055,19 @@ def _model_subset_picker(available: list[str], key_prefix: str) -> list[str]:
 # spot-checking for consistency — not labelling every generation.
 
 REASONING_FEATURES_PATH = DATA_PROCESSED / "reasoning_features.csv"
+# The frontier bucket's readable-trace features (raw-frontier: no_cot/cot/think).
+# Deliberately NOT the native-effort file: its "trace" is a provider-written
+# summary, not the model's own reasoning, so the src/16 lexicons do not apply to
+# it (see src/16 docstring, full_native_effort note). Auditing it would validate
+# the extractor against text the model never emitted.
+REASONING_FEATURES_FRONTIER_PATH = DATA_PROCESSED / "reasoning_features_frontier.csv"
+# The native-effort features (raw-frontier-native-effort). Used ONLY by the
+# Reasoning & Effort tab, and only for its token-count / accuracy / truncation
+# views — never the lexical-signature views, for the reason above. Excluded from
+# the Reasoning Audit entirely (see _load_reasoning_features).
+REASONING_FEATURES_NATIVE_EFFORT_PATH = (
+    DATA_PROCESSED / "reasoning_features_native_effort.csv"
+)
 REASONING_LABELS_PATH = PARSE_AUDIT_DIR / "reasoning_audit_labels.csv"
 REASONING_LABEL_KEY = ["model_id", "item_id", "cot_condition", "feature"]
 REASONING_VERDICTS = ["faithful", "false_positive", "false_negative", "partial"]
@@ -5961,10 +6162,33 @@ _ITEM_VIEWPORT_HEIGHT = 460
 
 @st.cache_data
 def _load_reasoning_features() -> pd.DataFrame:
-    """Load ``data/processed/reasoning_features.csv`` (empty frame if absent)."""
-    if not REASONING_FEATURES_PATH.exists():
+    """
+    Load the reasoning-feature tables for the audit (empty frame if none exist).
+
+    Concatenates the local canonical bucket with the frontier readable-trace
+    bucket, tagging each row's ``source`` so the reviewer can tell them apart.
+    The two carry disjoint ``model_id`` sets, so no label key
+    (model_id, item_id, cot_condition) collides. The native-effort bucket is
+    excluded on purpose (see REASONING_FEATURES_FRONTIER_PATH).
+
+    This audit is extractor validation at the grain of a single generation, not
+    an analysis panel, so pooling local and frontier here does not violate the
+    Local/Frontier panel-separation rule (which exists to keep scoring regimes
+    and the n_params covariate from mixing in *analyses*).
+    """
+    frames: list[pd.DataFrame] = []
+    for path, source in (
+        (REASONING_FEATURES_PATH, "local"),
+        (REASONING_FEATURES_FRONTIER_PATH, "frontier"),
+    ):
+        if path.exists():
+            frame = pd.read_csv(path, encoding="utf-8")
+            if not frame.empty:
+                frame["source"] = source
+                frames.append(frame)
+    if not frames:
         return pd.DataFrame()
-    return pd.read_csv(REASONING_FEATURES_PATH, encoding="utf-8")
+    return pd.concat(frames, ignore_index=True)
 
 
 def _load_reasoning_labels() -> pd.DataFrame:
@@ -6508,7 +6732,7 @@ def _explorer_recompute(keep_models: tuple[str, ...]) -> dict[str, pd.DataFrame]
         "human_corr": compute_correlations(resp, human_rates)
         if not human_rates.empty
         else empty,
-        "accuracy": _accuracy_table(resp, ["regime", "cot_condition"]),
+        "accuracy": _accuracy_table(resp, ["regime", "cot_condition"], graded=True),
         "choice": compute_choice_behavior(_prepare_choice_frame(resp)),
     }
     tables.update(_explorer_alignment_chain(resp, human_rates, stimuli))
@@ -7539,6 +7763,501 @@ def _tab_results_explorer(stimuli: pd.DataFrame) -> None:
 # ─── main ────────────────────────────────────────────────────────────────────
 
 
+# ─── Tab: Reasoning & Effort (surface the think / native-effort data) ─────────
+#
+# The only *results* view over src/16's reasoning features (the Reasoning Audit
+# is parser validation, not analysis). Panel-scoped like the rest: effort is not
+# one axis across panels — frontier think/native carry provider reasoning-token
+# counts, local backends return only whole-generation token ids, so local effort
+# is generation length. See docs/methodology_decisions.md (2026-07-20, M-c).
+
+# Marker-density columns shown in the feature-signature table (all length-
+# normalised per 1000 words, so `think` (long) and `cot` (short) compare fairly).
+_SIGNATURE_DENSITY_COLS: tuple[str, ...] = (
+    "necessity_negation_per_1k",
+    "necessity_affirmation_per_1k",
+    "self_correction_per_1k",
+    "counterexample_markers_per_1k",
+    "possibility_markers_per_1k",
+)
+_SIGNATURE_LABELS: dict[str, str] = {
+    "necessity_negation_per_1k": "Necessity− /1k",
+    "necessity_affirmation_per_1k": "Necessity+ /1k",
+    "self_correction_per_1k": "Self-corr. /1k",
+    "counterexample_markers_per_1k": "Counterex. /1k",
+    "possibility_markers_per_1k": "Possibility /1k",
+    "commit_rate": "Commit rate",
+    "truncation_rate": "Truncated",
+    "degenerate_rate": "Degenerate",
+    "stub_rate": "Empty/stub",
+}
+
+
+def _as01(series: pd.Series) -> pd.Series:
+    """Coerce a bool / 0-1 / ``"True"``-``"False"`` column to float for rate means."""
+    # .map (not .replace) to avoid the pandas 2.x replace-downcast FutureWarning;
+    # every value a rate column can hold is covered, so no cell becomes spurious NaN.
+    return pd.to_numeric(
+        series.map({True: 1.0, False: 0.0, "True": 1.0, "False": 0.0, 0: 0.0, 1: 1.0}),
+        errors="coerce",
+    )
+
+
+def _safe_stat(series: pd.Series, statistic: str) -> float:
+    """``series.mean()``/``.median()`` over non-null values; NaN for an empty slice.
+
+    Guards the all-NaN groups (e.g. reasoning tokens absent for a No-CoT arm) that
+    would otherwise trip a numpy empty-slice RuntimeWarning.
+    """
+    values = pd.to_numeric(series, errors="coerce").dropna()
+    if values.empty:
+        return float("nan")
+    return float(values.mean() if statistic == "mean" else values.median())
+
+
+def _invalid_mask(df: pd.DataFrame) -> pd.Series:
+    """Boolean mask of invalid inferences, tolerant of string or bool encodings."""
+    validity = df["validity"]
+    if validity.dtype == bool:
+        return ~validity
+    return validity.astype(str).str.lower().eq("invalid")
+
+
+def _effort_metric(panel_source: str) -> tuple[str, str]:
+    """
+    The (column, axis-label) for reasoning effort in the given panel.
+
+    Frontier think/native arms carry a provider-reported reasoning-token count;
+    local backends do not (they return only whole-generation token ids), so the
+    honest local proxy is generation word length. The two are different
+    quantities and must never share an axis — hence the panel switch.
+    """
+    if panel_source == FRONTIER_SOURCE:
+        return "n_reasoning_tokens", "Reasoning tokens (provider-reported)"
+    return "reasoning_word_len", "Reasoning length (words)"
+
+
+@st.cache_data
+def _load_reasoning_effort(panel_source: str) -> pd.DataFrame:
+    """
+    Per-panel reasoning features for the Reasoning & Effort tab.
+
+    Local panel → ``reasoning_features.csv``. Frontier panel →
+    ``reasoning_features_frontier.csv`` **plus**
+    ``reasoning_features_native_effort.csv``. The native file is included here,
+    unlike the Reasoning Audit, because the effort / accuracy / truncation views
+    use its honest token counts and ``finish_reason``; the lexical-signature and
+    locking views drop the native arm (``cot_condition == "native_effort"``)
+    because its "trace" is a provider summary the src/16 lexicons cannot score.
+    """
+    if panel_source == FRONTIER_SOURCE:
+        specs = [
+            (REASONING_FEATURES_FRONTIER_PATH, "frontier"),
+            (REASONING_FEATURES_NATIVE_EFFORT_PATH, "native_effort"),
+        ]
+    else:
+        specs = [(REASONING_FEATURES_PATH, "local")]
+    frames: list[pd.DataFrame] = []
+    for path, source in specs:
+        if path.exists():
+            frame = pd.read_csv(path, encoding="utf-8")
+            if not frame.empty:
+                frame["source"] = source
+                frames.append(frame)
+    if not frames:
+        return pd.DataFrame()
+    return pd.concat(frames, ignore_index=True)
+
+
+@st.cache_data
+def _load_effort_accuracy(panel_source: str) -> pd.DataFrame:
+    """
+    Per-item verbalized-FC accuracy rows for the panel, incl. the native arm.
+
+    Reuses the panel's rows from :func:`_load_responses` and, for the frontier
+    panel, appends the native-effort responses (a separate file not in
+    ``SOURCES``). Accuracy is a secondary read-out for the native arm (its
+    registered DV is effort), shown descriptively.
+    """
+    responses = _load_responses()
+    if "source" in responses.columns:
+        panel = responses[responses["source"] == panel_source].copy()
+    else:
+        panel = responses.copy()
+    frames = [panel]
+    if panel_source == FRONTIER_SOURCE and RESPONSES_NATIVE_EFFORT.exists():
+        native = pd.read_csv(RESPONSES_NATIVE_EFFORT, encoding="utf-8")
+        native["source"] = "native_effort"
+        for col in ("correct_bool", "is_locking"):
+            if col in native.columns:
+                native[col] = native[col].map(
+                    {True: True, False: False, "True": True, "False": False}
+                )
+        frames.append(native)
+    out = pd.concat(frames, ignore_index=True)
+    return out[out["regime"] == "verbalized_fc"].reset_index(drop=True)
+
+
+def _reasoning_agg(features: pd.DataFrame, effort_col: str) -> pd.DataFrame:
+    """
+    Aggregate reasoning features to one row per ``(model_id, cot_condition)``.
+
+    Returns ``n_items``, ``effort_median`` (median of ``effort_col``), the
+    commit / truncation / degeneration / stub rates, and the mean of each
+    marker-density column present. Item-level; each generation counts once.
+    """
+    if features.empty:
+        return pd.DataFrame()
+    work = features.copy()
+    for col in ("committed", "truncated", "degenerate_repetition", "empty_or_stub"):
+        if col in work.columns:
+            work[col] = _as01(work[col])
+    density_cols = [c for c in _SIGNATURE_DENSITY_COLS if c in work.columns]
+    empty = pd.Series(dtype=float)
+    rows: list[dict] = []
+    for (model_id, cot), sub in work.groupby(["model_id", "cot_condition"]):
+        record = {"model_id": model_id, "cot_condition": cot, "n_items": int(len(sub))}
+        record["effort_median"] = _safe_stat(sub.get(effort_col, empty), "median")
+        record["commit_rate"] = _safe_stat(sub.get("committed", empty), "mean")
+        record["truncation_rate"] = _safe_stat(sub.get("truncated", empty), "mean")
+        record["degenerate_rate"] = _safe_stat(
+            sub.get("degenerate_repetition", empty), "mean"
+        )
+        record["stub_rate"] = _safe_stat(sub.get("empty_or_stub", empty), "mean")
+        for col in density_cols:
+            record[col] = _safe_stat(sub[col], "mean")
+        rows.append(record)
+    return pd.DataFrame(rows)
+
+
+def _rze_cot_ladder(
+    acc_resp: pd.DataFrame, sel_models: list[str], family_of: dict[str, str]
+) -> None:
+    """CoT accuracy ladder (H2): no_cot → cot → think, one line per model."""
+    st.markdown(
+        "**H2 — CoT ladder.** Accuracy across the reasoning ladder "
+        "(No-CoT → CoT → native `<think>`), one line per model. A *translation* "
+        "account predicts the ladder reshuffles which items are right rather than "
+        "uniformly lifting accuracy; watch whether small and large models move "
+        "differently. The native-effort arm is a separate manipulation — see the "
+        "Effort tab."
+    )
+    rungs = ["no_cot", "cot", "think"]
+    sub = acc_resp[
+        acc_resp["model_id"].isin(sel_models) & acc_resp["cot_condition"].isin(rungs)
+    ]
+    acc = _accuracy_table(sub, ["model_id", "cot_condition"], graded=True)
+    if acc.empty:
+        st.info("No accuracy rows for the current selection.")
+        return
+    acc["Model"] = acc["model_id"].map(_short_model)
+    acc["Family"] = acc["model_id"].map(lambda m: family_of.get(m, "other"))
+    acc["cot_label"] = acc["cot_condition"].map(lambda c: COT_LABELS.get(c, c))
+    fig = px.line(
+        acc.sort_values("cot_condition"),
+        x="cot_label",
+        y="accuracy",
+        color="Family",
+        line_group="Model",
+        markers=True,
+        hover_name="Model",
+        category_orders={"cot_label": [COT_LABELS[c] for c in rungs]},
+        labels={"cot_label": "Reasoning condition", "accuracy": "Accuracy"},
+        height=460,
+    )
+    fig.update_yaxes(tickformat=".0%", range=[0, 1.05])
+    _style_fig(fig)
+    st.plotly_chart(fig, use_container_width=True)
+
+
+def _rze_effort_accuracy(
+    effort_agg: pd.DataFrame,
+    acc_resp: pd.DataFrame,
+    sel_models: list[str],
+    family_of: dict[str, str],
+    effort_label: str,
+    panel_source: str,
+) -> None:
+    """Scatter of per-(model, condition) reasoning effort vs accuracy."""
+    st.markdown("**Reasoning effort vs accuracy.** One point per model × condition.")
+    acc = _accuracy_table(
+        acc_resp[acc_resp["model_id"].isin(sel_models)],
+        ["model_id", "cot_condition"],
+        graded=True,
+    )
+    merged = (
+        effort_agg[effort_agg["model_id"].isin(sel_models)]
+        .merge(
+            acc[["model_id", "cot_condition", "accuracy"]],
+            on=["model_id", "cot_condition"],
+            how="inner",
+        )
+        .dropna(subset=["effort_median", "accuracy"])
+    )
+    merged = merged[merged["effort_median"] > 0]
+    if merged.empty:
+        st.info(
+            "No (effort, accuracy) points for this selection. Frontier No-CoT / "
+            "CoT arms carry no reasoning-token count, so only the think and "
+            "native-effort arms appear on the frontier panel."
+        )
+        return
+    merged["Model"] = merged["model_id"].map(_short_model)
+    merged["Family"] = merged["model_id"].map(lambda m: family_of.get(m, "other"))
+    merged["Condition"] = merged["cot_condition"].map(lambda c: COT_LABELS.get(c, c))
+    fig = px.scatter(
+        merged,
+        x="effort_median",
+        y="accuracy",
+        color="Family",
+        symbol="Condition",
+        hover_name="Model",
+        hover_data={"n_items": True, "effort_median": ":.0f", "Family": False},
+        labels={"effort_median": effort_label, "accuracy": "Accuracy"},
+        height=460,
+    )
+    fig.update_yaxes(tickformat=".0%", range=[0, 1.05])
+    _style_fig(fig, xgrid=True)
+    st.plotly_chart(fig, use_container_width=True)
+    if panel_source == FRONTIER_SOURCE:
+        st.caption(
+            "Effort = provider-reported reasoning tokens (median per item). "
+            "Gemini reports no reasoning-token count and so is absent here. For "
+            "the no-trace models (Claude/GPT native-effort) this is the only "
+            "window onto their reasoning, since the trace itself is not returned."
+        )
+    else:
+        st.caption(
+            "Effort = median reasoning length in words (local backends do not "
+            "report a separate reasoning-token count). Not comparable to the "
+            "frontier panel's provider token axis."
+        )
+
+
+def _gradient_table(
+    disp: pd.DataFrame, pct_cols: list[str], dens_cols: list[str], red_cols: list[str]
+) -> "pd.io.formats.style.Styler":
+    """Styler: percentages + green density gradients + red 'worse-is-darker' cols."""
+    fmt = {c: "{:.0%}" for c in pct_cols} | {c: "{:.1f}" for c in dens_cols}
+    styler = disp.style.format(fmt)
+    if dens_cols:
+        styler = styler.background_gradient(cmap="Greens", subset=dens_cols)
+    green_pct = [c for c in pct_cols if c not in red_cols]
+    if green_pct:
+        styler = styler.background_gradient(cmap="Blues", subset=green_pct)
+    if red_cols:
+        styler = styler.background_gradient(
+            cmap="Reds", subset=red_cols, vmin=0.0, vmax=1.0
+        )
+    return styler
+
+
+def _rze_feature_signature(features: pd.DataFrame, sel_models: list[str]) -> None:
+    """Gradient information table of per-model reasoning-move densities + rates."""
+    st.markdown(
+        "**Reasoning-feature signature.** Length-normalised densities of the "
+        "frozen-lexicon reasoning moves (see `src/16`), plus commit / truncation "
+        "/ degeneration rates. Densities are descriptive, not value judgments; "
+        "high `Necessity−` on invalid items is the counterexample-seeking move, "
+        "high `Necessity+` is committing. The native-effort arm is excluded — its "
+        "trace is a provider summary the lexicons cannot score."
+    )
+    trace = features[
+        (features["cot_condition"] != "native_effort")
+        & features["model_id"].isin(sel_models)
+    ]
+    if trace.empty:
+        st.info("No trace-bearing generations for this selection.")
+        return
+    cot = _cot_radio(sorted(trace["cot_condition"].unique()), key="rze_sig_cot")
+    agg = _reasoning_agg(trace[trace["cot_condition"] == cot], "reasoning_word_len")
+    if agg.empty:
+        st.info("No rows for this condition.")
+        return
+    dens = [c for c in _SIGNATURE_DENSITY_COLS if c in agg.columns]
+    cols = [
+        "model_id",
+        "n_items",
+        *dens,
+        "commit_rate",
+        "truncation_rate",
+        "degenerate_rate",
+    ]
+    agg = agg.sort_values("necessity_negation_per_1k", ascending=False)
+    disp = agg[cols].rename(columns={"model_id": "Model", **_SIGNATURE_LABELS})
+    disp["Model"] = disp["Model"].map(_short_model)
+    dens_labels = [_SIGNATURE_LABELS[c] for c in dens]
+    styler = _gradient_table(
+        disp,
+        pct_cols=["Commit rate", "Truncated", "Degenerate"],
+        dens_cols=dens_labels,
+        red_cols=["Truncated", "Degenerate"],
+    )
+    st.dataframe(styler, hide_index=True, use_container_width=True)
+    st.download_button(
+        "Download signature CSV",
+        data=agg.to_csv(index=False).encode("utf-8"),
+        file_name=f"reasoning_signature_{cot}.csv",
+        mime="text/csv",
+        key="rze_sig_download",
+    )
+
+
+def _rze_locking_signature(
+    features: pd.DataFrame, acc_resp: pd.DataFrame, sel_models: list[str]
+) -> None:
+    """H1 in the trace: necessity affirmation vs negation on invalid locking items."""
+    st.markdown(
+        "**H1 — Locking signature in the trace.** On the invalid *locking* circle "
+        'items, `Necessity+` ("the circles **must** intersect") is the surface '
+        'trace of committing to the lure; `Necessity−` ("not necessarily") is '
+        "resisting it. Models toward the upper-left commit more; colour shows "
+        "whether that costs accuracy on those very items."
+    )
+    trace = features[
+        features["cot_condition"].isin(["cot", "think"])
+        & features["model_id"].isin(sel_models)
+    ]
+    lock = trace[_invalid_mask(trace) & trace["is_locking"].eq(True)]
+    if lock.empty:
+        st.info("No invalid-locking trace rows for this selection.")
+        return
+    cot = _cot_radio(sorted(lock["cot_condition"].unique()), key="rze_lock_cot")
+    lock = lock[lock["cot_condition"] == cot]
+    grp = (
+        lock.groupby("model_id")
+        .agg(
+            negate=("necessity_negation_per_1k", "mean"),
+            affirm=("necessity_affirmation_per_1k", "mean"),
+            n_items=("item_id", "nunique"),
+        )
+        .reset_index()
+    )
+    acc_items = acc_resp[
+        _invalid_mask(acc_resp)
+        & acc_resp["is_locking"].eq(True)
+        & (acc_resp["cot_condition"] == cot)
+    ]
+    acc = _accuracy_table(acc_items, ["model_id"], graded=True)[
+        ["model_id", "accuracy"]
+    ]
+    grp = grp.merge(acc, on="model_id", how="left")
+    grp["Model"] = grp["model_id"].map(_short_model)
+    fig = px.scatter(
+        grp,
+        x="negate",
+        y="affirm",
+        color="accuracy",
+        hover_name="Model",
+        hover_data={"n_items": True},
+        color_continuous_scale=[[0.0, SYS_RED], [0.5, SYS_AMBER], [1.0, SYS_GREEN]],
+        range_color=[0.0, 1.0],
+        labels={
+            "negate": "Necessity− /1k (resist)",
+            "affirm": "Necessity+ /1k (commit)",
+            "accuracy": "Acc. on these items",
+        },
+        height=440,
+    )
+    _style_fig(fig, xgrid=True)
+    st.plotly_chart(fig, use_container_width=True)
+    show = grp.sort_values("affirm", ascending=False)[
+        ["Model", "negate", "affirm", "accuracy", "n_items"]
+    ]
+    st.dataframe(
+        show.style.format(
+            {"negate": "{:.1f}", "affirm": "{:.1f}", "accuracy": "{:.0%}"}
+        ),
+        hide_index=True,
+        use_container_width=True,
+    )
+
+
+def _rze_truncation(effort_agg: pd.DataFrame, sel_models: list[str]) -> None:
+    """Truncation / degeneration monitor by model × condition (all arms)."""
+    st.markdown(
+        "**Truncation & degeneration.** The share of generations cut off at the "
+        "token cap (`Truncated`), stuck in a repetition loop (`Degenerate`), or "
+        "empty/stub. A QC view: once the larger-`max_token` local reruns land, "
+        "`Truncated` should fall for the models that were hitting the cap."
+    )
+    agg = effort_agg[effort_agg["model_id"].isin(sel_models)].copy()
+    if agg.empty:
+        st.info("No rows for this selection.")
+        return
+    agg["Model"] = agg["model_id"].map(_short_model)
+    agg["Condition"] = agg["cot_condition"].map(lambda c: COT_LABELS.get(c, c))
+    agg = agg.sort_values(["truncation_rate", "degenerate_rate"], ascending=False)
+    disp = agg[
+        [
+            "Model",
+            "Condition",
+            "n_items",
+            "truncation_rate",
+            "degenerate_rate",
+            "stub_rate",
+        ]
+    ].rename(columns=_SIGNATURE_LABELS)
+    styler = disp.style.format(
+        {"Truncated": "{:.0%}", "Degenerate": "{:.0%}", "Empty/stub": "{:.0%}"}
+    ).background_gradient(
+        cmap="Reds",
+        subset=["Truncated", "Degenerate", "Empty/stub"],
+        vmin=0.0,
+        vmax=1.0,
+    )
+    st.dataframe(styler, hide_index=True, use_container_width=True)
+
+
+def _tab_reasoning_effort(panel_source: str) -> None:
+    """Reasoning & Effort: five sub-views over the src/16 features + accuracy."""
+    st.subheader("Reasoning & Effort")
+    _frontier_caption(panel_source)
+    features = _load_reasoning_effort(panel_source)
+    acc_resp = _load_effort_accuracy(panel_source)
+    if features.empty:
+        st.info(
+            "No reasoning-feature table for this panel — run "
+            "`python -m src.16_extract_reasoning_features` (and its frontier / "
+            "native-effort variants)."
+        )
+        return
+    family_of = dict(
+        zip(load_model_metadata()["model_id"], load_model_metadata()["family"])
+    )
+    available = sorted(features["model_id"].dropna().unique())
+    with st.expander("Filters & scope", expanded=False):
+        sel_models = _model_subset_picker(available, "rzneff")
+    if not sel_models:
+        st.info("No models selected.")
+        return
+    effort_col, effort_label = _effort_metric(panel_source)
+    effort_agg = _reasoning_agg(
+        features[features["model_id"].isin(sel_models)], effort_col
+    )
+    t_ladder, t_effort, t_sig, t_lock, t_trunc = st.tabs(
+        [
+            "CoT ladder (H2)",
+            "Effort vs accuracy",
+            "Feature signature",
+            "Locking signature (H1)",
+            "Truncation & degeneration",
+        ]
+    )
+    with t_ladder:
+        _rze_cot_ladder(acc_resp, sel_models, family_of)
+    with t_effort:
+        _rze_effort_accuracy(
+            effort_agg, acc_resp, sel_models, family_of, effort_label, panel_source
+        )
+    with t_sig:
+        _rze_feature_signature(features, sel_models)
+    with t_lock:
+        _rze_locking_signature(features, acc_resp, sel_models)
+    with t_trunc:
+        _rze_truncation(effort_agg, sel_models)
+
+
 def main() -> None:
     st.set_page_config(
         page_title="LLM Geometric Reasoning — Results",
@@ -7603,11 +8322,20 @@ def main() -> None:
         if "source" in responses.columns:
             resp_panel = responses[responses["source"] == panel_source]
             resp_local = responses[responses["source"] == DEFAULT_SOURCE]
-        tab_overview, tab_mo, tab_choice, tab_stats, tab_raw, tab_vis = st.tabs(
+        (
+            tab_overview,
+            tab_mo,
+            tab_choice,
+            tab_rze,
+            tab_stats,
+            tab_raw,
+            tab_vis,
+        ) = st.tabs(
             [
                 "Overview",
                 "Model Overview (Exp 2)",
                 "Choice dist. (Exp 2)",
+                "Reasoning & Effort",
                 "Statistical Results",
                 "Raw Inspector",
                 "Vision (Exp 4)",
@@ -7619,6 +8347,8 @@ def main() -> None:
             _tab_model_overview(filtered, stimuli)
         with tab_choice:
             _tab_exp2_choice(panel_source)
+        with tab_rze:
+            _tab_reasoning_effort(panel_source)
         with tab_stats:
             # P2: pinned to the local bucket regardless of the Panel toggle.
             # Every fit here is GLM-backed and takes log-parameter-count as a
@@ -7644,6 +8374,7 @@ def main() -> None:
         tab1,
         tab_mo,
         tab_choice,
+        tab_rze,
         tab2,
         tab_rzn,
         tab3,
@@ -7657,6 +8388,7 @@ def main() -> None:
             "Overview",
             "Model Overview (Exp 2)",
             "Choice dist. (Exp 2)",
+            "Reasoning & Effort",
             "Parse Audit",
             "Reasoning Audit",
             "Item Browser",
@@ -7673,6 +8405,8 @@ def main() -> None:
         _tab_model_overview(filtered, stimuli)
     with tab_choice:
         _tab_exp2_choice(_choice_tab_source(filtered))
+    with tab_rze:
+        _tab_reasoning_effort(_choice_tab_source(filtered))
     with tab2:
         _tab_parse_audit(filtered, stimuli)
     with tab_rzn:

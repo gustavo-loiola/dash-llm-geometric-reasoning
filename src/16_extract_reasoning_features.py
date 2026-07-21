@@ -119,6 +119,14 @@ VARIANT_TO_COT: dict[str, str] = {
     "full": "no_cot",
     "full_cot": "cot",
     "full_think": "think",
+    # Native provider reasoning at the plain no-CoT prompt (2026-07-17). A
+    # SEPARATE condition, never folded into "no_cot": the prompt is identical to
+    # `full` but the model reasoned first, which is the whole manipulation.
+    # Also never "think": these backends return no readable trace, only a
+    # summary written by a different model, so the trace-text features below
+    # (backtracking, connectives, trace length) do NOT apply to it — only the
+    # provider's token COUNT is honest. See D-c (2026-07-15) and F-c.
+    "full_native_effort": "native_effort",
 }
 
 # The native-reasoning variant, whose generated_text is <trace…></think><answer…>
@@ -819,6 +827,20 @@ def compute_features_for_model(
     return df[ORDERED_COLS]
 
 
+def _nan_to_none(value):
+    """
+    None for a NaN/None scalar.
+
+    ``gens.to_dict("records")`` reads an absent JSON key back as **NaN**, not
+    None, once any other row carries that column. The pre-2026-07-17 think rows
+    (replicate 0) have no usage keys at all, so once the replicate rows (which do)
+    land in the same file, the old rows' usage cells become NaN. A plain
+    ``is not None`` check would then misread that gap as a present value and route
+    the row away from the ``raw_response`` backfill it needs.
+    """
+    return None if pd.isna(value) else value
+
+
 def _token_usage_for_record(rec: dict, model_name: str, variant: str) -> TokenUsage:
     """
     Token counts for one stored generation, read forward or backfilled.
@@ -854,11 +876,18 @@ def _token_usage_for_record(rec: dict, model_name: str, variant: str) -> TokenUs
     excludes them via ``truncated``; they are not extraction bugs. Verified on
     2026-07-17: 4 such rows exist, all at cap 8192, all outside the H1 pool.
     """
-    if rec.get("n_reasoning_tokens") is not None or rec.get("usage_source"):
+    # NaN-clean the usage cells first: a row that predates these columns reads
+    # them back as NaN (see _nan_to_none), and NaN passes ``is not None``. Cast
+    # the stored counts to int so a replicate row's float cell (pandas widens the
+    # mixed column to float64) matches the int the backfill path returns.
+    n_rt = _nan_to_none(rec.get("n_reasoning_tokens"))
+    n_gt = _nan_to_none(rec.get("n_generated_tokens"))
+    usage_source = _nan_to_none(rec.get("usage_source"))
+    if n_rt is not None or usage_source:
         usage = TokenUsage(
-            n_generated_tokens=rec.get("n_generated_tokens"),
-            n_reasoning_tokens=rec.get("n_reasoning_tokens"),
-            usage_source=str(rec.get("usage_source") or "recorded"),
+            n_generated_tokens=int(n_gt) if n_gt is not None else None,
+            n_reasoning_tokens=int(n_rt) if n_rt is not None else None,
+            usage_source=str(usage_source or "recorded"),
         )
     else:
         usage = extract_token_usage(

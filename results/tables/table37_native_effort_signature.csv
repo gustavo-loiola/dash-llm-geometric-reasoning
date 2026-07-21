@@ -1,0 +1,35 @@
+row_type,model_id,item_group,n_items,n_nonzero_pairs,mean_full,mean_native,estimate,native_acc_cp_lower_95,p_value,estimator,n_obs,n_permutations,std_err,ci_lower,ci_upper,n_locking,n_nonlocking,mean_locking,mean_nonlocking,rank_biserial_r,mean_entropy_bits,max_entropy_bits,n_unstable_items
+native_effort_accuracy_wilcoxon,claude-opus-4-8,locking,10,0.0,1.0,1.0,0.0,0.6915028921812392,,"not tested: full and native agree on every item (both at the same accuracy), so there is no signed-rank signal",,,,,,,,,,,,,
+native_effort_accuracy_wilcoxon,claude-opus-4-8,non-locking (PLACEBO),8,0.0,1.0,1.0,0.0,0.6305833524471807,,"not tested: full and native agree on every item (both at the same accuracy), so there is no signed-rank signal",,,,,,,,,,,,,
+native_effort_accuracy_wilcoxon,claude-sonnet-5,locking,10,0.0,1.0,1.0,0.0,0.6915028921812392,,"not tested: full and native agree on every item (both at the same accuracy), so there is no signed-rank signal",,,,,,,,,,,,,
+native_effort_accuracy_wilcoxon,claude-sonnet-5,non-locking (PLACEBO),8,0.0,1.0,1.0,0.0,0.6305833524471807,,"not tested: full and native agree on every item (both at the same accuracy), so there is no signed-rank signal",,,,,,,,,,,,,
+native_effort_accuracy_wilcoxon,gpt-5.6-luna,locking,10,6.0,0.7,0.8666666666666666,0.16666666666666666,,0.4375,"exact Wilcoxon signed-rank (paired within item), two-sided",,,,,,,,,,,,,
+native_effort_accuracy_wilcoxon,gpt-5.6-luna,non-locking (PLACEBO),8,1.0,1.0,0.9166666666666666,-0.08333333333333334,,1.0,"exact Wilcoxon signed-rank (paired within item), two-sided",,,,,,,,,,,,,
+native_effort_accuracy_wilcoxon,gpt-5.6-terra,locking,10,8.0,0.2,0.9666666666666666,0.7666666666666666,,0.0078125,"exact Wilcoxon signed-rank (paired within item), two-sided",,,,,,,,,,,,,
+native_effort_accuracy_wilcoxon,gpt-5.6-terra,non-locking (PLACEBO),8,0.0,1.0,1.0,0.0,0.6305833524471807,,"not tested: full and native agree on every item (both at the same accuracy), so there is no signed-rank signal",,,,,,,,,,,,,
+locking_effort_permutation,"ALL (model-centred, item-level)",,18,,,,1.019690425673261,,0.00025138260432378077,"exact two-sided permutation, exhaustive",72.0,43758.0,,,,,,,,,,,
+locking_effort_ols,ALL (model fixed effects),,18,,,,1.0196904256732604,,0.005446941092539132,"OLS, SE clustered on item_id (18 clusters: SE downward-biased, magnitude only)",72.0,,0.36688216450117445,0.300614596680859,1.738766254665662,,,,,,,,
+locking_effort_mwu,claude-opus-4-8,,18,,,,424.3083333333334,,0.00031994149641208463,"Mann-Whitney U, two-sample (different items, NOT paired)",,,,,,10.0,8.0,804.6,380.29166666666663,0.925,,,
+locking_effort_mwu,claude-sonnet-5,,18,,,,595.2750000000001,,0.0043877690936514465,"Mann-Whitney U, two-sample (different items, NOT paired)",,,,,,10.0,8.0,921.4,326.12499999999994,0.7749999999999999,,,
+locking_effort_mwu,gpt-5.6-luna,,18,,,,310.1,,0.023396061943870537,"Mann-Whitney U, two-sample (different items, NOT paired)",,,,,,10.0,8.0,605.1,295.0,0.6499999999999999,,,
+locking_effort_mwu,gpt-5.6-terra,,18,,,,87.03333333333332,,0.0020567667626491155,"Mann-Whitney U, two-sample (different items, NOT paired)",,,,,,10.0,8.0,166.2,79.16666666666667,0.825,,,
+effort_vs_difficulty,claude-opus-4-8,,18,,,,0.8834858671485935,,1.177777123654479e-06,"Spearman(n_reasoning_tokens, human_difficulty) over H1-pool items",,,,,,,,,,,,,
+effort_vs_difficulty,claude-sonnet-5,,18,,,,0.714660314575064,,0.0008599368951752875,"Spearman(n_reasoning_tokens, human_difficulty) over H1-pool items",,,,,,,,,,,,,
+effort_vs_difficulty,gpt-5.6-luna,,18,,,,0.7637342605841516,,0.00022537182796399682,"Spearman(n_reasoning_tokens, human_difficulty) over H1-pool items",,,,,,,,,,,,,
+effort_vs_difficulty,gpt-5.6-terra,,18,,,,0.7985552210686584,,7.088815189601357e-05,"Spearman(n_reasoning_tokens, human_difficulty) over H1-pool items",,,,,,,,,,,,,
+effort_vs_rt,claude-opus-4-8,,18,,,,0.12487100103199174,,0.62152591689147,"Spearman(n_reasoning_tokens, z_rt) over H1-pool items",,,,,,,,,,,,,
+effort_vs_rt,claude-sonnet-5,,18,,,,0.1042311661506708,,0.6806381463141873,"Spearman(n_reasoning_tokens, z_rt) over H1-pool items",,,,,,,,,,,,,
+effort_vs_rt,gpt-5.6-luna,,18,,,,0.29633457743582065,,0.23246422242885662,"Spearman(n_reasoning_tokens, z_rt) over H1-pool items",,,,,,,,,,,,,
+effort_vs_rt,gpt-5.6-terra,,18,,,,0.1867905056759546,,0.45798943476882836,"Spearman(n_reasoning_tokens, z_rt) over H1-pool items",,,,,,,,,,,,,
+answer_entropy,claude-opus-4-8,all,18,,,,,,,"Shannon entropy over 3 draws' parsed answers (descriptive, not a test)",,,,,,,,,,,0.0,0.0,0.0
+answer_entropy,claude-opus-4-8,locking,10,,,,,,,"Shannon entropy over 3 draws' parsed answers (descriptive, not a test)",,,,,,,,,,,0.0,-0.0,0.0
+answer_entropy,claude-opus-4-8,non-locking,8,,,,,,,"Shannon entropy over 3 draws' parsed answers (descriptive, not a test)",,,,,,,,,,,0.0,0.0,0.0
+answer_entropy,claude-sonnet-5,all,18,,,,,,,"Shannon entropy over 3 draws' parsed answers (descriptive, not a test)",,,,,,,,,,,0.0,-0.0,0.0
+answer_entropy,claude-sonnet-5,locking,10,,,,,,,"Shannon entropy over 3 draws' parsed answers (descriptive, not a test)",,,,,,,,,,,0.0,-0.0,0.0
+answer_entropy,claude-sonnet-5,non-locking,8,,,,,,,"Shannon entropy over 3 draws' parsed answers (descriptive, not a test)",,,,,,,,,,,0.0,-0.0,0.0
+answer_entropy,gpt-5.6-luna,all,18,,,,,,,"Shannon entropy over 3 draws' parsed answers (descriptive, not a test)",,,,,,,,,,,0.2550821761262471,0.9182958340544896,5.0
+answer_entropy,gpt-5.6-luna,locking,10,,,,,,,"Shannon entropy over 3 draws' parsed answers (descriptive, not a test)",,,,,,,,,,,0.36731833362179583,0.9182958340544896,4.0
+answer_entropy,gpt-5.6-luna,non-locking,8,,,,,,,"Shannon entropy over 3 draws' parsed answers (descriptive, not a test)",,,,,,,,,,,0.1147869792568112,0.9182958340544896,1.0
+answer_entropy,gpt-5.6-terra,all,18,,,,,,,"Shannon entropy over 3 draws' parsed answers (descriptive, not a test)",,,,,,,,,,,0.05101643522524942,0.9182958340544896,1.0
+answer_entropy,gpt-5.6-terra,locking,10,,,,,,,"Shannon entropy over 3 draws' parsed answers (descriptive, not a test)",,,,,,,,,,,0.09182958340544896,0.9182958340544896,1.0
+answer_entropy,gpt-5.6-terra,non-locking,8,,,,,,,"Shannon entropy over 3 draws' parsed answers (descriptive, not a test)",,,,,,,,,,,0.0,-0.0,0.0

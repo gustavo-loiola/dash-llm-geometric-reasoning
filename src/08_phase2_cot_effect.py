@@ -366,7 +366,9 @@ def _draw_figure(effects: pd.DataFrame, output_base: Path) -> None:
     ax.errorbar(
         diffs,
         list(y),
-        xerr=[lower_err, upper_err],
+        # .tolist() so a single-row plot passes Python floats, not length-1 numpy
+        # arrays, into errorbar (avoids NumPy 1.25's "ndim>0 to scalar" warning).
+        xerr=[lower_err.tolist(), upper_err.tolist()],
         fmt="o",
         color="black",
         capsize=3,

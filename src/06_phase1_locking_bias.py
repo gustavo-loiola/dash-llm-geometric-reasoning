@@ -354,10 +354,13 @@ def _draw_figure(
         )
         # Only draw error bars for cells that actually had data.
         present = s["rate"].notna().to_numpy()
+        # .tolist() so matplotlib receives Python floats, not length-1 numpy
+        # arrays: a single present cell otherwise trips NumPy 1.25's "ndim>0 to
+        # scalar" deprecation inside errorbar's _safe_first_finite.
         ax.bar(
             x[present],
             height[present],
-            yerr=[lower_err[present], upper_err[present]],
+            yerr=[lower_err[present].tolist(), upper_err[present].tolist()],
             capsize=4,
             color=sns.color_palette("muted")[3],
             edgecolor="black",
@@ -453,7 +456,7 @@ def _draw_locked_config_figure(
         ax.bar(
             x[present],
             height[present],
-            yerr=[lower_err[present], upper_err[present]],
+            yerr=[lower_err[present].tolist(), upper_err[present].tolist()],
             capsize=4,
             color=sns.color_palette("muted")[2],
             edgecolor="black",
@@ -566,7 +569,7 @@ def _draw_topological_figure(
             ax.bar(
                 x[present],
                 rates[present],
-                yerr=[lower_err[present], upper_err[present]],
+                yerr=[lower_err[present].tolist(), upper_err[present].tolist()],
                 capsize=4,
                 color=bar_color,
                 edgecolor="black",
