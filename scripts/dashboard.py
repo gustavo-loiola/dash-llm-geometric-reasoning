@@ -6820,11 +6820,18 @@ def _tab_reasoning_audit(stimuli: pd.DataFrame) -> None:
 # contrast, reasoning models) are deferred (see plan).
 
 
-def _explorer_canonical_responses() -> pd.DataFrame:
-    """Phase-1 responses pinned to the canonical bucket (matches the pipeline)."""
+def _explorer_canonical_responses(panel_source: str = DEFAULT_SOURCE) -> pd.DataFrame:
+    """
+    Phase-1 responses for one panel bucket, never pooled across panels.
+
+    Defaults to the canonical local bucket (``raw-tok1024``), the set nb04/nb05
+    were computed on. Passing ``FRONTIER_SOURCE`` selects the hosted tier instead;
+    the two are kept strictly separate (different scoring regimes, no published
+    sizes), so the caller always works within a single panel.
+    """
     resp = _load_responses()
     if "source" in resp.columns:
-        resp = resp[resp["source"] == DEFAULT_SOURCE]
+        resp = resp[resp["source"] == panel_source]
     return resp
 
 
@@ -6867,17 +6874,20 @@ def _explorer_alignment_chain(
 
 
 @st.cache_data
-def _explorer_recompute(keep_models: tuple[str, ...]) -> dict[str, pd.DataFrame]:
+def _explorer_recompute(
+    keep_models: tuple[str, ...], panel_source: str = DEFAULT_SOURCE
+) -> dict[str, pd.DataFrame]:
     """
     Recompute the cheap per-model tables on the chosen model subset.
 
-    Cached on the frozen ``keep_models`` tuple. Selecting every model reproduces
-    the canonical tables, since these are the same compute functions the
-    numbered scripts run. Includes the nb05 competence/alignment chain
-    (:func:`_explorer_alignment_chain`), which is correlation-only and re-slices
-    just as cheaply.
+    Cached on the frozen ``keep_models`` tuple and the ``panel_source`` (so the
+    local and frontier panels never share a cache entry). Selecting every model
+    reproduces the panel's canonical tables, since these are the same compute
+    functions the numbered scripts run. Includes the nb05 competence/alignment
+    chain (:func:`_explorer_alignment_chain`), which is correlation-only and
+    re-slices just as cheaply.
     """
-    resp = _explorer_canonical_responses()
+    resp = _explorer_canonical_responses(panel_source)
     resp = resp[resp["model_id"].isin(keep_models)].copy()
     human_rates = _load_human_per_item()
     stimuli = _load_stimuli()
@@ -7438,9 +7448,11 @@ def _item_divergence_frame(
 
 
 @st.cache_data
-def _explorer_commitment_items(keep_models: tuple[str, ...]) -> pd.DataFrame:
+def _explorer_commitment_items(
+    keep_models: tuple[str, ...], panel_source: str = DEFAULT_SOURCE
+) -> pd.DataFrame:
     """``src/26.build_commitment_items`` on the subset (cheap; drives panel D)."""
-    resp = _explorer_canonical_responses()
+    resp = _explorer_canonical_responses(panel_source)
     resp = resp[resp["model_id"].isin(keep_models)]
     if resp.empty:
         return pd.DataFrame()
@@ -7452,16 +7464,21 @@ def _explorer_commitment_items(keep_models: tuple[str, ...]) -> pd.DataFrame:
 
 
 @st.cache_data(show_spinner="Fitting mixed-effects models on the subset…")
-def _explorer_heavy_fits(keep_models: tuple[str, ...]) -> dict[str, object]:
+def _explorer_heavy_fits(
+    keep_models: tuple[str, ...], panel_source: str = DEFAULT_SOURCE
+) -> dict[str, object]:
     """
     Slow variational-GLM / mixed-model fits on the subset, run only on request.
 
     Wraps each source in try/except so a small or degenerate subset yields a
     friendly skip message rather than a traceback. ``src/28`` (confidence×locking)
     needs per-model raw logprob dirs and is not re-sliced here — its canonical
-    table is shown for reference by the renderer.
+    table is shown for reference by the renderer. These fits take
+    log-parameter-count as a covariate, so they are offered on the local panel
+    only (the hosted tier publishes no sizes); ``panel_source`` is threaded for
+    cache correctness regardless.
     """
-    resp = _explorer_canonical_responses()
+    resp = _explorer_canonical_responses(panel_source)
     resp = resp[resp["model_id"].isin(keep_models)].copy()
     human = _load_human_per_item()
     stimuli = _load_stimuli()
@@ -7875,27 +7892,63 @@ def _panel_heavy(sel: list[str], n_models: int) -> None:
     _render_heavy_fits(fits)
 
 
-def _tab_results_explorer(stimuli: pd.DataFrame) -> None:
+def _tab_results_explorer(
+    stimuli: pd.DataFrame, panel_source: str = DEFAULT_SOURCE
+) -> None:
+    is_frontier = panel_source == FRONTIER_SOURCE
+    panel_label = PANEL_FRONTIER if is_frontier else PANEL_LOCAL
     st.subheader("Results Explorer — answer the nb04 / nb05 questions on any subset")
-    st.caption(
-        "Re-slice the analyses by model, size, family, generation, and access, and "
-        "watch the conclusions move. Same compute functions as the pipeline — these "
-        "are ad-hoc re-slices, **not** the canonical published tables. Pinned to the "
-        f"canonical `{DEFAULT_SOURCE}` bucket."
-    )
+    if is_frontier:
+        st.caption(
+            "Re-slice the **frontier** (hosted-API) results by model, family, and "
+            f"generation, and watch the conclusions move. Reads the `{panel_source}` "
+            "bucket, kept strictly separate from the local panel. Same compute "
+            "functions as the pipeline — these are ad-hoc re-slices, **not** the "
+            "canonical published tables."
+        )
+    else:
+        st.caption(
+            "Re-slice the analyses by model, size, family, generation, and access, and "
+            "watch the conclusions move. Same compute functions as the pipeline — these "
+            "are ad-hoc re-slices, **not** the canonical published tables. Reads the "
+            f"canonical `{panel_source}` bucket."
+        )
     _explorer_glossary()
-    resp_all = _explorer_canonical_responses()
+    resp_all = _explorer_canonical_responses(panel_source)
     if resp_all.empty:
-        st.info("No canonical Phase-1 responses loaded.")
+        st.info(f"No Phase-1 responses loaded for the {panel_label} panel.")
         return
     present = sorted(resp_all["model_id"].dropna().unique())
-    sel = _model_subset_picker(present, "expl")
+    # A panel-specific widget key so switching the Panel toggle re-defaults the
+    # picker to that panel's models instead of pruning a stale cross-panel value.
+    sel = _model_subset_picker(present, "expl_fr" if is_frontier else "expl")
     if not sel:
         st.info("Select at least one model.")
         return
     n_models = len(sel)
     st.markdown(f"**{n_models} / {len(present)} models** in the current subset.")
-    tables = _explorer_recompute(tuple(sorted(sel)))
+    tables = _explorer_recompute(tuple(sorted(sel)), panel_source)
+
+    if is_frontier:
+        st.info(
+            "**How to read this tab (frontier tier).** Each view below recomputes its "
+            "metric on the hosted models you select above. The frontier tier is a "
+            "**reduced** Results Explorer: the nb05 competence / three-senses / scaling "
+            "/ instruction-tuning question-panels and the mixed-model fits are omitted "
+            "here, because the hosted tier publishes no parameter counts (no scaling "
+            "axis), exposes a single scoring regime (no DC-PMI / raw-logprob "
+            "comparison), has no base variants (no instruction-tuning contrast), and "
+            "the GLM fits take log-parameter-count as a covariate. Those live on the "
+            "local panel (switch the **Panel** toggle). The key results, item-level "
+            "divergence, and per-model tables below are self-contained subset "
+            "read-outs, honest on either tier."
+        )
+        st.markdown("### H1 / H2 headline & item-level view")
+        _explorer_headline(tables, resp_all, sel, stimuli)
+        _panel_item_divergence(resp_all, sel)
+        st.divider()
+        _explorer_detailed_tables(tables, resp_all, sel, stimuli)
+        return
 
     st.info(
         "**How to read this tab.** The *full panel* is every model in the canonical "
@@ -8464,12 +8517,12 @@ def main() -> None:
 
     filtered = _sidebar_filters(responses)
 
-    # Public/hosted view: the supervisor-selected tabs, with every folder
-    # choice pinned to the canonical Phase-1 source. The Results Explorer is
-    # included: it re-slices the canonical raw-tok1024 analyses on any model
-    # subset (its slow mixed-model fits stay button-gated, so tab load is cheap).
-    # The parser/labelling workflows (Parse Audit, Reasoning Audit, Item Browser)
-    # and the Figures gallery remain local-only.
+    # Public/hosted view: the supervisor-selected tabs. The Results Explorer is
+    # included: it re-slices the Phase-1 analyses on any model subset, following
+    # the Panel toggle (full re-slice on the local panel, a reduced view on the
+    # frontier panel; its slow mixed-model fits stay button-gated, so tab load is
+    # cheap). The parser/labelling workflows (Parse Audit, Reasoning Audit, Item
+    # Browser) and the Figures gallery remain local-only.
     if public:
         # `filtered` already follows the Panel toggle (the sidebar cascade
         # applied it). Re-derive the same pin here for the tabs that bypass the
@@ -8525,9 +8578,9 @@ def main() -> None:
                 )
             _tab_statistics(resp_local, stimuli)
         with tab_expl:
-            # Pinned to the canonical local bucket by _explorer_canonical_responses,
-            # so it ignores the Panel toggle (same as the full-mode dispatch).
-            _tab_results_explorer(stimuli)
+            # Follows the Panel toggle: the local panel gets the full re-slice, the
+            # frontier panel a reduced view (no size/regime/tuning question-panels).
+            _tab_results_explorer(stimuli, panel_source)
         with tab_raw:
             _tab_raw(resp_panel)
         with tab_vis:
@@ -8580,7 +8633,7 @@ def main() -> None:
     with tab4:
         _tab_statistics(responses, stimuli)
     with tab_expl:
-        _tab_results_explorer(stimuli)
+        _tab_results_explorer(stimuli, _choice_tab_source(filtered))
     with tab5:
         _tab_figures()
     with tab6:
