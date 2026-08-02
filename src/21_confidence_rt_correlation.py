@@ -109,6 +109,8 @@ from src.config import DATA_PROCESSED, FIGURES, RESULTS_RAW_CANONICAL, ROOT, TAB
 from src.load_humans import apply_paper_inclusion_criteria, load_humans
 from src.plotting import set_default_style
 from src.utils import discover_model_dirs, read_jsonl
+from src.analysis import Z_975
+from src.analysis import pearson_fisher_ci as _pearson_fisher_ci
 
 DEFAULT_RESULTS_RAW = RESULTS_RAW_CANONICAL
 DEFAULT_STIMULI = DATA_PROCESSED / "stimuli_phase1.csv"
@@ -256,6 +258,7 @@ def compute_human_item_rt(trials: pd.DataFrame) -> pd.DataFrame:
                 columns={"count": f"n_trials{suffix}", "mean": f"mean_rt_ms{suffix}"}
             )
         )
+
         # z-score the per-item means within experiment (frozen spec:
         # "z-scored within experiment").
         def _z(values: pd.Series) -> pd.Series:
@@ -272,16 +275,6 @@ def compute_human_item_rt(trials: pd.DataFrame) -> pd.DataFrame:
     correct_basis = _aggregate(usable[usable["correct"] == 1], "")
     all_basis = _aggregate(usable, "_all")
     return correct_basis.merge(all_basis, on=["experiment", "item_id"], how="outer")
-
-
-def _pearson_fisher_ci(r: float, n: int) -> tuple[float, float]:
-    """95% CI on Pearson r via the Fisher z-transform (mirrors src/10)."""
-    if n < 4 or not math.isfinite(r) or abs(r) >= 1.0:
-        return float("nan"), float("nan")
-    z = math.atanh(r)
-    se = 1.0 / math.sqrt(n - 3)
-    z_crit = 1.959963984540054
-    return math.tanh(z - z_crit * se), math.tanh(z + z_crit * se)
 
 
 def _corr_block(conf: np.ndarray, z_rt: np.ndarray) -> dict:
@@ -417,9 +410,7 @@ def fit_pooled_models(
             if sd == 0:
                 continue
             part = model_sub.copy()
-            part["z_confidence"] = (
-                part["confidence"] - part["confidence"].mean()
-            ) / sd
+            part["z_confidence"] = (part["confidence"] - part["confidence"].mean()) / sd
             parts.append(part)
         base = {
             "row_type": "pooled_mixed",
@@ -480,8 +471,8 @@ def fit_pooled_models(
                     **base,
                     "coef_z_rt": coef,
                     "std_err": se,
-                    "ci_lower": coef - 1.959963984540054 * se,
-                    "ci_upper": coef + 1.959963984540054 * se,
+                    "ci_lower": coef - Z_975 * se,
+                    "ci_upper": coef + Z_975 * se,
                     "p_value": float(fit.pvalues["z_rt"]),
                     "n_obs": len(data),
                     "n_models": n_models,
@@ -661,7 +652,9 @@ def main() -> None:
 
     pooled_ok = pooled[pooled["status"].astype(str).str.startswith("ok")]
     if not pooled_ok.empty:
-        print("\nPooled mixed-model z_rt effects on confidence (negative = human-like):")
+        print(
+            "\nPooled mixed-model z_rt effects on confidence (negative = human-like):"
+        )
         cols = [
             "regime",
             "cot_condition",

@@ -57,11 +57,14 @@ import statsmodels.formula.api as smf
 from scipy.stats import spearmanr
 from statsmodels.genmod.bayes_mixed_glm import BinomialBayesMixedGLM
 
-from src.config import DATA_PROCESSED, FIGURES, RESULTS, ROOT
+from src.config import DATA_PROCESSED, FIGURES, RESULTS
 from src.load_humans import apply_paper_inclusion_criteria, load_humans
 from src.model_metadata import attach_model_metadata
 from src.plotting import set_default_style
 from src.utils import responses_table_path
+from src.analysis import Z_975, seed_statsmodels_rng
+from src.analysis import to_binary as _to_binary
+from src.utils import display_path as _display
 
 # Reuse the RT aggregation from src/21 (single source of truth for the
 # correct-trials, within-experiment z-scored human RT). The module name starts
@@ -81,12 +84,6 @@ DEFAULT_FIG = FIGURES / "fig27_response_effort"
 
 HEADLINE_COT = "cot"  # reasoning length is only meaningful under CoT
 MIN_ITEMS = 4
-Z_975 = 1.959963984540054
-
-
-def _to_binary(series: pd.Series) -> pd.Series:
-    truthy = {True, 1, "True", "1", "1.0", "true"}
-    return series.map(lambda v: 1 if v in truthy else 0).astype(int)
 
 
 def build_effort_frame(
@@ -263,6 +260,7 @@ def fit_within_item(frame: pd.DataFrame, exclude_truncated: bool) -> pd.DataFram
         )
         vc = {"item": "0 + C(item_id)", "model": "0 + C(model_id)"}
         try:
+            seed_statsmodels_rng()
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
                 model = BinomialBayesMixedGLM.from_formula(formula, vc, cell)
@@ -342,13 +340,6 @@ def _draw(diff: pd.DataFrame, rt: pd.DataFrame, output_base: Path) -> None:
     fig.savefig(output_base.with_suffix(".png"))
     fig.savefig(output_base.with_suffix(".pdf"))
     plt.close(fig)
-
-
-def _display(path: Path) -> str:
-    try:
-        return str(path.relative_to(ROOT))
-    except ValueError:
-        return str(path)
 
 
 def main() -> None:

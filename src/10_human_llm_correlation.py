@@ -68,6 +68,7 @@ from scipy.stats import pearsonr, spearmanr
 from src.config import DATA_PROCESSED, FIGURES, RESULTS, ROOT
 from src.plotting import REGIME_LABELS, set_default_style
 from src.utils import responses_table_path
+from src.analysis import pearson_fisher_ci as _pearson_fisher_ci
 
 DEFAULT_RESPONSES = responses_table_path()  # human-labeled overlay if present
 DEFAULT_HUMAN_RATES = DATA_PROCESSED / "human_per_item_rates.csv"
@@ -112,22 +113,6 @@ def _llm_per_item_accuracy(responses: pd.DataFrame) -> pd.DataFrame:
     return df[
         ["model_id", "regime", "cot_condition", "problem_number", "accuracy"]
     ].copy()
-
-
-def _pearson_fisher_ci(
-    r: float,
-    n: int,
-    alpha: float = 0.05,
-) -> tuple[float, float]:
-    """95 % CI on Pearson r via the Fisher z-transform."""
-    if n < 4 or not math.isfinite(r) or abs(r) >= 1.0:
-        return float("nan"), float("nan")
-    z = math.atanh(r)
-    se = 1.0 / math.sqrt(n - 3)
-    z_crit = 1.959963984540054  # two-sided 95%
-    lo_z = z - z_crit * se
-    hi_z = z + z_crit * se
-    return math.tanh(lo_z), math.tanh(hi_z)
 
 
 def compute_correlations(

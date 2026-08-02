@@ -74,9 +74,11 @@ import pandas as pd
 from scipy.stats import ttest_rel, wilcoxon
 from statsmodels.genmod.bayes_mixed_glm import BinomialBayesMixedGLM
 
-from src.config import FIGURES, RESULTS, ROOT
+from src.config import FIGURES, RESULTS
 from src.plotting import REGIME_COLORS, REGIME_LABELS, set_default_style
 from src.utils import responses_table_path
+from src.analysis import Z_975, seed_statsmodels_rng
+from src.utils import display_path as _display
 
 DEFAULT_INPUT = responses_table_path()  # human-labeled overlay if present
 DEFAULT_TABLE = RESULTS / "tables" / "table15_phase1_locking_contrast.csv"
@@ -88,7 +90,6 @@ REGIME_ORDER = ["verbalized_fc", "raw_logprob", "dc_pmi"]
 COT_NO = "no_cot"
 COT_YES = "cot"
 COT_LABELS = {COT_NO: "no-CoT", COT_YES: "with CoT"}
-Z_975 = 1.959963984540054
 
 
 def _prepare(responses: pd.DataFrame) -> pd.DataFrame:
@@ -316,6 +317,7 @@ def fit_mixed(cell: pd.DataFrame) -> dict:
     vc = {"item": "0 + C(item_id)", "model": "0 + C(model_id)"}
     try:
         model = BinomialBayesMixedGLM.from_formula("correct ~ locking", vc, cell)
+        seed_statsmodels_rng()
         result = model.fit_vb()
         idx = list(model.exog_names).index("locking")
         mean = float(np.asarray(result.fe_mean)[idx])
@@ -474,13 +476,6 @@ def _draw_figure(
     fig.savefig(output_base.with_suffix(".png"))
     fig.savefig(output_base.with_suffix(".pdf"))
     plt.close(fig)
-
-
-def _display(path: Path) -> str:
-    try:
-        return str(path.relative_to(ROOT))
-    except ValueError:
-        return str(path)
 
 
 def main() -> None:

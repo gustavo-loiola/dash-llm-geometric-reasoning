@@ -51,7 +51,8 @@ import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
 
-from src.config import DATA_PROCESSED, FIGURES, RESULTS, ROOT
+from src.config import DATA_PROCESSED, FIGURES, RESULTS
+from src.utils import display_path as _display
 
 DEFAULT_TABLE21 = RESULTS / "tables" / "table21_exp2_model_overview.csv"
 DEFAULT_TABLE25 = RESULTS / "tables" / "table25_human_alignment.csv"
@@ -209,7 +210,9 @@ def _draw_dissociation(
 
     n_panels = 3 if not deco_cell.empty else 2
     fig, axes = plt.subplots(1, n_panels, figsize=(5.5 * n_panels, 4.6))
-    diss = dissociation[dissociation["regime"] == HEADLINE_REGIME].set_index("component")
+    diss = dissociation[dissociation["regime"] == HEADLINE_REGIME].set_index(
+        "component"
+    )
     panels = [
         ("spearman_rho", "direction (Spearman ρ)"),
         ("mean_signed_gap", "level (mean signed gap)"),
@@ -273,13 +276,6 @@ def _draw_dissociation(
     plt.close(fig)
 
 
-def _display(path: Path) -> str:
-    try:
-        return str(path.relative_to(ROOT))
-    except ValueError:
-        return str(path)
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--table21", type=Path, default=DEFAULT_TABLE21)
@@ -332,14 +328,26 @@ def main() -> None:
     print("\nDissociation (panel Spearman: competence vs alignment component):")
     print(
         dissociation[
-            ["regime", "component", "panel_spearman_rho", "panel_spearman_p", "n_models"]
+            [
+                "regime",
+                "component",
+                "panel_spearman_rho",
+                "panel_spearman_p",
+                "n_models",
+            ]
         ].to_string(index=False, float_format="%.3f")
     )
     if not deconf_diss.empty:
         print("\nDeconfounded (non-locking competence vs locking-only gap):")
         print(
             deconf_diss[
-                ["regime", "component", "panel_spearman_rho", "panel_spearman_p", "n_models"]
+                [
+                    "regime",
+                    "component",
+                    "panel_spearman_rho",
+                    "panel_spearman_p",
+                    "n_models",
+                ]
             ].to_string(index=False, float_format="%.3f")
         )
 

@@ -24,9 +24,34 @@ from src.config import (
     DEFAULT_REPLICATE,
     RESPONSES,
     RESPONSES_LABELED,
+    ROOT,
     VISUAL_RESPONSES,
     VISUAL_RESPONSES_LABELED,
 )
+
+
+def display_path(path: Path) -> str:
+    """
+    Render a path relative to the project ROOT when possible, absolute otherwise.
+
+    Used in the scripts' console output so a run log reads the same regardless of
+    where the repository is checked out. Falls back to the absolute form for
+    paths outside the repo (a user-supplied ``--smoke-dir``, for instance).
+
+    Parameters
+    ----------
+    path : Path
+        Any filesystem path.
+
+    Returns
+    -------
+    str
+        ROOT-relative path, or the absolute path when ``path`` is not under ROOT.
+    """
+    try:
+        return str(path.relative_to(ROOT))
+    except ValueError:
+        return str(path)
 
 
 def responses_table_path(prefer_labeled: bool = True) -> Path:

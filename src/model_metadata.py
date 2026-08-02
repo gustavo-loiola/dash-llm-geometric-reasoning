@@ -104,6 +104,23 @@ _METADATA_ROWS: list[dict] = [
         "modality": "text",
         "release": "2025-01",
     },
+    # 2026-07-23 reopen (docs/methodology_decisions.md 2026-07-23 entry; extends
+    # the 2026-07-08 Phase 3 D1). A LLAMA-backbone R1-Distill: same distillation
+    # recipe and family label as the three Qwen distills above (the recipe, not
+    # the backbone, defines the family), so it never pools with base Llama, base
+    # DeepSeek-LLM, or Qwen in a family covariate. Added to break the all-Qwen
+    # backbone confound in the think slice; low-risk (same always-thinking
+    # template that appends <think>). NOT YET RUN — pending the smoke.
+    {
+        "model_id": "deepseek-ai/DeepSeek-R1-Distill-Llama-8B",
+        "family": "deepseek-r1-distill",
+        "generation": "deepseek-r1-distill",
+        "n_params_b": 8.0,
+        "is_instruct": True,
+        "access": "local",
+        "modality": "text",
+        "release": "2025-01",
+    },
     # --- Qwen2.5 (2024-09); base + instruct at each rung ---
     {
         "model_id": "Qwen/Qwen2.5-1.5B",
@@ -412,6 +429,27 @@ _METADATA_ROWS: list[dict] = [
         "modality": "text",
         "release": "2024-12",
     },
+    # 2026-07-23 reopen (docs/methodology_decisions.md 2026-07-23 entry; extends
+    # the 2026-07-08 Phase 3 D1). A reasoning-native model on a NON-Qwen, non-
+    # DeepSeek backbone — the primary value of the reopen, giving the think slice
+    # backbone diversity so the effort/H2 mechanism is not a Qwen-family artifact.
+    # generation="phi4-reasoning" is DELIBERATELY distinct from plain phi-4
+    # ("phi4"): src/26 groups on (family, generation, n_params_b) and both are
+    # 14B, so a shared generation would pool the reasoning post-train with the
+    # non-reasoning phi-4 in one size-generation cell. family stays "phi" (honest
+    # vendor lineage; the reasoning-vs-not split is carried by generation + think-
+    # slice membership, unlike the cross-vendor R1-Distill which needed its own
+    # family). NOT YET RUN — pending the smoke.
+    {
+        "model_id": "microsoft/Phi-4-reasoning",
+        "family": "phi",
+        "generation": "phi4-reasoning",
+        "n_params_b": 14.0,
+        "is_instruct": True,
+        "access": "local",
+        "modality": "text",
+        "release": "2025-04",
+    },
     # --- Mistral ---
     {
         "model_id": "mistralai/Mistral-7B-v0.3",
@@ -510,6 +548,25 @@ _METADATA_ROWS: list[dict] = [
         "modality": "text",
         "release": None,
     },
+    {
+        # 2026-07-22: new Qwen "-max" flagship added at the supervisor's request,
+        # one more rung on the Qwen ladder (family held constant). ACCESS
+        # UNVERIFIED when added — the id is not yet confirmed live on the Model
+        # Studio console; see docs/data_sources.md. n_params_b is NaN: hosted size
+        # is undisclosed, and although a "~2.4T" figure circulated second-hand, it
+        # is unverified and CLAUDE.md §13 forbids recording it as fact. release is
+        # None for the same reason (no vendor page confirmed). modality="text"
+        # describes the text-arm run; the vision arm is deferred (no Qwen vision
+        # adapter yet, and this id's image support is unconfirmed).
+        "model_id": "qwen3.8-max-preview",
+        "family": "qwen",
+        "generation": "qwen3.8",
+        "n_params_b": float("nan"),
+        "is_instruct": True,
+        "access": "hosted",
+        "modality": "text",
+        "release": None,
+    },
     # Anthropic versions each line separately, so Opus 4.8 and Sonnet 5 are
     # contemporaries with different generation numbers. Kept as distinct
     # generations rather than forced into one label.
@@ -563,6 +620,46 @@ _METADATA_ROWS: list[dict] = [
         "model_id": "gemini-3.5-flash",
         "family": "gemini",
         "generation": "gemini3.5",
+        "n_params_b": float("nan"),
+        "is_instruct": True,
+        "access": "hosted",
+        "modality": "text",
+        "release": None,
+    },
+    {
+        # 2026-07-22: Gemini "pro" preview added at the supervisor's request.
+        # Accuracy-only downstream (Group A): Gemini exposes only a thinking
+        # SUMMARY, not a native trace. D-a applies with a STRONGER floor: this
+        # model rejects MINIMAL (live API accepts only LOW/MEDIUM/HIGH, verified
+        # 2026-07-22), so its no-CoT floor is LOW — more forced thinking than
+        # gemini-3.5-flash's MINIMAL. `generation` is "gemini3.1", distinct from
+        # "gemini3.5": src/26 groups on (family, generation, n_params_b), and these
+        # are different model versions. Text access CONFIRMED (a parameter-level 400
+        # means the id is valid); n_params_b NaN and release None per CLAUDE.md §13.
+        # modality="text" (text arm); the vision arm shares this one row by id. See
+        # docs/data_sources.md.
+        "model_id": "gemini-3.1-pro-preview",
+        "family": "gemini",
+        "generation": "gemini3.1",
+        "n_params_b": float("nan"),
+        "is_instruct": True,
+        "access": "hosted",
+        "modality": "text",
+        "release": None,
+    },
+    {
+        # 2026-07-23: Gemini 3.6 Flash, just released. Group A (thinking summary,
+        # not a native trace). Genuine D-a floor: MINIMAL is supported
+        # (thinking_level MINIMAL/LOW/MEDIUM/HIGH, default MEDIUM), so unlike
+        # gemini-3.1-pro-preview its no-CoT floor is MINIMAL, same as
+        # gemini-3.5-flash. `generation` "gemini3.6", distinct from 3.5/3.1.
+        # Documented breaking changes do not affect us: GeminiAdapter sends no
+        # frequency/presence penalty (the error-throwing case), and temperature=0
+        # is merely ignored (a determinism caveat, see docs/data_sources.md).
+        # ACCESS pending the smoke; n_params_b NaN and release None per §13.
+        "model_id": "gemini-3.6-flash",
+        "family": "gemini",
+        "generation": "gemini3.6",
         "n_params_b": float("nan"),
         "is_instruct": True,
         "access": "hosted",

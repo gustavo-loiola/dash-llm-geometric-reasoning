@@ -1,0 +1,6 @@
+# Byte-compiled artifacts. The deploy branch tracks otherwise-gitignored data
+# on purpose (see docs/dashboard_deploy_runbook.md §3.6), so `git add src/` is
+# routine here — without this, the __pycache__ that the Gate 2 boot check (§5)
+# generates gets swept into the snapshot.
+__pycache__/
+*.py[cod]

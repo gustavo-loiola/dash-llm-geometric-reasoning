@@ -53,27 +53,36 @@ Outputs
 from __future__ import annotations
 
 import argparse
-import math
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+import statsmodels.api as sm
+import statsmodels.formula.api as smf
 from scipy.stats import pearsonr, spearmanr
 
-from src.config import DATA_PROCESSED, FIGURES, RESULTS, ROOT
+from src.config import DATA_PROCESSED, FIGURES, RESULTS
 from src.model_metadata import attach_model_metadata
 from src.plotting import set_default_style
 from src.utils import responses_table_path
+from src.analysis import pearson_fisher_ci as _pearson_fisher_ci
+from src.utils import display_path as _display
 
 DEFAULT_RESPONSES = responses_table_path()  # human-labeled overlay if present
 DEFAULT_HUMAN_RATES = DATA_PROCESSED / "human_per_item_rates.csv"
 DEFAULT_TABLE = RESULTS / "tables" / "table25_human_alignment.csv"
 DEFAULT_FIG = FIGURES / "fig24_alignment_components"
 DEFAULT_DECONFOUND = DATA_PROCESSED / "table25b_locking_deconfound.csv"
+# O-c (2026-07-21): the locking-controlled item correlation, a NEW companion
+# file. table25/table25b stay byte-identical; this only adds a within-category
+# term (does human item-difficulty still predict LLM accuracy net of whether the
+# item is a locking item?). See docs/methodology_decisions.md (2026-07-21, O-c).
+DEFAULT_LOCKING_CONTROLLED = (
+    RESULTS / "tables" / "table25c_locking_controlled_alignment.csv"
+)
 
 MIN_ITEMS_FOR_CORRELATION = 4
-Z_975 = 1.959963984540054
 
 # Headline cell for the figure: the Exp 2 circle-conclusion set (all items, valid
 # + invalid — the alignment metrics span the whole family, *not* only the locking
@@ -116,15 +125,6 @@ def llm_per_item_accuracy(responses: pd.DataFrame) -> pd.DataFrame:
             "accuracy",
         ]
     ].copy()
-
-
-def _pearson_fisher_ci(r: float, n: int) -> tuple[float, float]:
-    """95 % CI on Pearson r via the Fisher z-transform (mirrors src/10)."""
-    if n < 4 or not math.isfinite(r) or abs(r) >= 1.0:
-        return float("nan"), float("nan")
-    z = math.atanh(r)
-    se = 1.0 / math.sqrt(n - 3)
-    return math.tanh(z - Z_975 * se), math.tanh(z + Z_975 * se)
 
 
 def _cell_metrics(llm_vec: np.ndarray, human_vec: np.ndarray) -> dict:
@@ -230,8 +230,7 @@ def compute_alignment(
         for exp in experiments:
             for fam in families:
                 human_sub = human[
-                    (human["experiment"] == exp)
-                    & (human["inference_family"] == fam)
+                    (human["experiment"] == exp) & (human["inference_family"] == fam)
                 ].set_index("problem_number")["accuracy"]
                 llm_sub = base[base["inference_family"] == fam].set_index(
                     "problem_number"
@@ -258,10 +257,12 @@ def compute_alignment(
     if table.empty:
         return table
     signature = locking_commitment_signature(responses)
-    table = table.merge(signature, on=["model_id", "regime", "cot_condition"], how="left")
-    meta = attach_model_metadata(
-        table[["model_id"]].drop_duplicates(), warn=False
-    )[["model_id", "family", "n_params_b", "is_instruct"]]
+    table = table.merge(
+        signature, on=["model_id", "regime", "cot_condition"], how="left"
+    )
+    meta = attach_model_metadata(table[["model_id"]].drop_duplicates(), warn=False)[
+        ["model_id", "family", "n_params_b", "is_instruct"]
+    ]
     return table.merge(meta, on="model_id", how="left")
 
 
@@ -346,6 +347,200 @@ def compute_locking_deconfound(
     return pd.DataFrame(rows)
 
 
+def _fit_controlled_cell(cell: pd.DataFrame) -> dict:
+    """Fit LLM per-item accuracy on human per-item accuracy, controlling for
+    whether the item is a locking item, for one aligned cell.
+
+    ``cell`` has columns ``llm_acc`` (0/1), ``human_acc`` (0-1 float), ``locking``
+    (0/1). Reports the raw (uncontrolled) Pearson r for comparison, the Logit
+    coefficient on ``human_acc`` net of ``locking`` (the note's primary), and the
+    linear-probability OLS coefficient (the note's alternative). Where the family
+    has no locking items (point-conclusion), ``locking`` is constant and the fit
+    is uncontrolled; that is flagged in the status, not silently dropped."""
+    out: dict = {
+        "raw_pearson_r": float("nan"),
+        "raw_pearson_p": float("nan"),
+        "logit_human_coef": float("nan"),
+        "logit_human_se": float("nan"),
+        "logit_human_p": float("nan"),
+        "logit_locking_coef": float("nan"),
+        "logit_status": "",
+        "lpm_human_coef": float("nan"),
+        "lpm_human_se": float("nan"),
+        "lpm_human_p": float("nan"),
+        "lpm_locking_coef": float("nan"),
+        "lpm_status": "",
+    }
+    if cell["llm_acc"].std() > 0 and cell["human_acc"].std() > 0:
+        pr = pearsonr(cell["llm_acc"], cell["human_acc"])
+        out["raw_pearson_r"] = float(pr.statistic)
+        out["raw_pearson_p"] = float(pr.pvalue)
+
+    has_locking_var = cell["locking"].nunique() >= 2
+    exog_cols = ["human_acc"] + (["locking"] if has_locking_var else [])
+    exog = sm.add_constant(cell[exog_cols], has_constant="add")
+    y = cell["llm_acc"].astype(float)
+    ctrl_note = "" if has_locking_var else " (no locking variation; uncontrolled)"
+
+    try:
+        ols = sm.OLS(y, exog).fit()
+        out["lpm_human_coef"] = float(ols.params.get("human_acc", float("nan")))
+        out["lpm_human_se"] = float(ols.bse.get("human_acc", float("nan")))
+        out["lpm_human_p"] = float(ols.pvalues.get("human_acc", float("nan")))
+        if has_locking_var:
+            out["lpm_locking_coef"] = float(ols.params.get("locking", float("nan")))
+        out["lpm_status"] = "ok" + ctrl_note
+    except Exception as exc:  # noqa: BLE001
+        out["lpm_status"] = f"failed: {type(exc).__name__}"
+
+    if y.nunique() < 2:
+        out["logit_status"] = "skipped: constant LLM accuracy"
+    else:
+        try:
+            logit = sm.Logit(y, exog).fit(disp=0)
+            out["logit_human_coef"] = float(logit.params.get("human_acc", float("nan")))
+            out["logit_human_se"] = float(logit.bse.get("human_acc", float("nan")))
+            out["logit_human_p"] = float(logit.pvalues.get("human_acc", float("nan")))
+            if has_locking_var:
+                out["logit_locking_coef"] = float(
+                    logit.params.get("locking", float("nan"))
+                )
+            out["logit_status"] = "ok" + ctrl_note
+        except Exception as exc:  # noqa: BLE001
+            out["logit_status"] = f"failed: {type(exc).__name__}"
+    return out
+
+
+def compute_locking_controlled(
+    responses: pd.DataFrame, human_rates: pd.DataFrame
+) -> pd.DataFrame:
+    """O-c (note 1.2): the locking-controlled item correlation.
+
+    Per (model_id, regime, cot_condition, experiment, inference_family) cell, fit
+    ``LM_correct ~ human_accuracy + locking_property`` (Logit primary, LPM
+    alternative), and a pooled ``+ (1|model)`` secondary per (regime, cot,
+    experiment, family). Answers whether human item-difficulty still predicts LLM
+    accuracy *net of* the item being a locking item, i.e. the alignment is more
+    than the locking items forming a hard cluster. Family-separated by
+    construction; power at 8-10 items/category is limited, so a non-significant
+    controlled estimate is reported plainly."""
+    llm_per_item = llm_per_item_accuracy(responses)
+    if llm_per_item.empty or human_rates.empty:
+        return pd.DataFrame()
+
+    human = human_rates[human_rates["problem_number"].astype(str) != ""].copy()
+    human["problem_number"] = human["problem_number"].astype(str)
+    human["locking"] = _is_locking_truthy(human["is_locking"]).astype(int)
+    experiments = sorted(human["experiment"].unique())
+    families = sorted(human["inference_family"].dropna().unique())
+
+    llm_per_item = llm_per_item.assign(
+        problem_number=llm_per_item["problem_number"].astype(str)
+    )
+    cells = (
+        llm_per_item[["model_id", "regime", "cot_condition"]]
+        .drop_duplicates()
+        .sort_values(["model_id", "regime", "cot_condition"])
+    )
+
+    per_model_rows: list[dict] = []
+    pooled_frames: dict[tuple, list[pd.DataFrame]] = {}
+    for _, (model_id, regime, cot_condition) in cells.iterrows():
+        base = llm_per_item[
+            (llm_per_item["model_id"] == model_id)
+            & (llm_per_item["regime"] == regime)
+            & (llm_per_item["cot_condition"] == cot_condition)
+        ]
+        for exp in experiments:
+            for fam in families:
+                hsub = human[
+                    (human["experiment"] == exp) & (human["inference_family"] == fam)
+                ].set_index("problem_number")
+                lsub = base[base["inference_family"] == fam].set_index(
+                    "problem_number"
+                )["accuracy"]
+                common = lsub.index.intersection(hsub.index)
+                if len(common) < MIN_ITEMS_FOR_CORRELATION:
+                    continue
+                aligned = pd.DataFrame(
+                    {
+                        "llm_acc": lsub.loc[common].astype(float).to_numpy(),
+                        "human_acc": hsub.loc[common, "accuracy"]
+                        .astype(float)
+                        .to_numpy(),
+                        "locking": hsub.loc[common, "locking"].astype(int).to_numpy(),
+                    }
+                )
+                metrics = _fit_controlled_cell(aligned)
+                per_model_rows.append(
+                    {
+                        "row_type": "per_model",
+                        "model_id": model_id,
+                        "regime": regime,
+                        "cot_condition": cot_condition,
+                        "experiment": int(exp),
+                        "inference_family": fam,
+                        "n_items": int(len(common)),
+                        **metrics,
+                    }
+                )
+                key = (regime, cot_condition, int(exp), fam)
+                pooled_frames.setdefault(key, []).append(
+                    aligned.assign(model_id=model_id)
+                )
+
+    pooled_rows: list[dict] = []
+    for (regime, cot_condition, exp, fam), frames in pooled_frames.items():
+        pooled = pd.concat(frames, ignore_index=True)
+        base_row = {
+            "row_type": "pooled",
+            "model_id": "ALL (pooled + (1|model))",
+            "regime": regime,
+            "cot_condition": cot_condition,
+            "experiment": exp,
+            "inference_family": fam,
+            "n_items": int(len(pooled)),
+            "n_models": int(pooled["model_id"].nunique()),
+        }
+        if pooled["model_id"].nunique() < 2 or pooled["llm_acc"].nunique() < 2:
+            pooled_rows.append(
+                {**base_row, "mixed_status": "skipped: <2 models / constant outcome"}
+            )
+            continue
+        has_lock = pooled["locking"].nunique() >= 2
+        formula = "llm_acc ~ human_acc" + (" + locking" if has_lock else "")
+        try:
+            fit = smf.mixedlm(formula, pooled, groups=pooled["model_id"]).fit()
+            pooled_rows.append(
+                {
+                    **base_row,
+                    "mixed_human_coef": float(
+                        fit.params.get("human_acc", float("nan"))
+                    ),
+                    "mixed_human_se": float(fit.bse.get("human_acc", float("nan"))),
+                    "mixed_human_p": float(fit.pvalues.get("human_acc", float("nan"))),
+                    "mixed_locking_coef": (
+                        float(fit.params.get("locking", float("nan")))
+                        if has_lock
+                        else float("nan")
+                    ),
+                    "mixed_status": "ok" if has_lock else "ok (no locking variation)",
+                }
+            )
+        except Exception as exc:  # noqa: BLE001
+            pooled_rows.append(
+                {**base_row, "mixed_status": f"failed: {type(exc).__name__}"}
+            )
+
+    table = pd.DataFrame(per_model_rows + pooled_rows)
+    if table.empty:
+        return table
+    meta = attach_model_metadata(table[["model_id"]].drop_duplicates(), warn=False)[
+        ["model_id", "family", "n_params_b", "is_instruct"]
+    ]
+    return table.merge(meta, on="model_id", how="left")
+
+
 def _draw_components(table: pd.DataFrame, output_base: Path) -> None:
     """The three alignment components vs log params on the headline locking cell."""
     set_default_style()
@@ -399,13 +594,6 @@ def _draw_components(table: pd.DataFrame, output_base: Path) -> None:
     plt.close(fig)
 
 
-def _display(path: Path) -> str:
-    try:
-        return str(path.relative_to(ROOT))
-    except ValueError:
-        return str(path)
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--responses", type=Path, default=DEFAULT_RESPONSES)
@@ -446,6 +634,17 @@ def main() -> None:
         f"Wrote {len(deconfound)} deconfounded-spine rows "
         f"(non-locking competence vs locking-only gap) to {_display(DEFAULT_DECONFOUND)}"
     )
+
+    # O-c companion (2026-07-21): locking-controlled item correlation. A NEW file;
+    # table25/table25b above are untouched.
+    controlled = compute_locking_controlled(responses, human_rates)
+    if not controlled.empty:
+        DEFAULT_LOCKING_CONTROLLED.parent.mkdir(parents=True, exist_ok=True)
+        controlled.to_csv(DEFAULT_LOCKING_CONTROLLED, index=False, encoding="utf-8")
+        print(
+            f"Wrote {len(controlled)} locking-controlled alignment rows to "
+            f"{_display(DEFAULT_LOCKING_CONTROLLED)}"
+        )
 
     headline = table[
         (table["regime"] == HEADLINE_REGIME)

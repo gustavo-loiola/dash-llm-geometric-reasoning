@@ -60,7 +60,7 @@ import html
 import json
 import os
 import sys
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -87,6 +87,7 @@ from src.config import (  # noqa: E402
     DATA_PROCESSED,
     PARSE_AUDIT_WORKLIST,
     PARSE_AUDIT_WORKLIST_FRONTIER,
+    REASONING_TAXONOMY_LABELS,
     RESPONSES,
     RESPONSES_FRONTIER,
     RESPONSES_FRONTIER_LABELED,
@@ -97,6 +98,7 @@ from src.config import (  # noqa: E402
     RESULTS,
     RESULTS_RAW_CANONICAL,
     RESULTS_RAW_FRONTIER,
+    RESULTS_RAW_FRONTIER_NATIVE_EFFORT,
     RESULTS_RAW_FRONTIER_VISUAL,
     VISUAL_PARSE_AUDIT_LABELS,
     VISUAL_PARSE_AUDIT_WORKLIST,
@@ -113,6 +115,15 @@ from src.llm.parse import (  # noqa: E402
 from src.llm.prompts import get_option_letters  # noqa: E402
 from src.model_metadata import load_model_metadata  # noqa: E402
 from src.utils import text_fingerprint  # noqa: E402
+
+# The replicate-aware dedupe (src/utils), NOT this module's local
+# `_dedupe_generations`. The local copy keys on (item_id, variant) only — it
+# predates the 2026-07-17 replicate amendment (G-d) that put `replicate` in the
+# identity key — so it keeps one arbitrary draw per cell. The Reasoning Taxonomy
+# tab is replicate-level by design (a 2-correct/1-wrong cell's wrong draw is
+# exactly what it exists to show), so it must use the same key `src/41` used to
+# build the worklist, or its trace ids would not line up with the labels.
+from src.utils import dedupe_generations as _dedupe_generations_by_replicate  # noqa: E402
 
 
 def _load_pipeline_module(stem: str, mod_name: str):
@@ -132,13 +143,25 @@ def _load_pipeline_module(stem: str, mod_name: str):
         The file stem without extension, e.g. ``"06_phase1_locking_bias"``.
     mod_name : str
         A valid identifier to register the loaded module under.
+
+    Notes
+    -----
+    The module is registered in ``sys.modules`` *before* execution, which is what
+    Python's own import machinery does and what ``tests/conftest.load_script``
+    already documents: ``@dataclass`` resolves
+    ``sys.modules[cls.__module__].__dict__`` while the class body is processed,
+    so an unregistered module raises ``AttributeError: 'NoneType' object has no
+    attribute '__dict__'``. ``src/44_classify_reasoning_patterns.py`` defines a
+    dataclass and cannot be loaded here without this.
     """
     import importlib.util
+    import sys
 
     path = _ROOT / "src" / f"{stem}.py"
     spec = importlib.util.spec_from_file_location(mod_name, path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
+    sys.modules[mod_name] = module
     spec.loader.exec_module(module)
     return module
 
@@ -463,6 +486,34 @@ def _short_model(model_id: str) -> str:
     return model_id.split("/")[-1]
 
 
+def _item_ppcc_label(item_id: str, ppcc_by_item: Mapping[str, str]) -> str:
+    """Render an item as ``"<item_id> · <PPCC code>"`` for a selectbox option.
+
+    Parameters
+    ----------
+    item_id : str
+        Dashboard-internal item key, e.g. ``"inv_001"``.
+    ppcc_by_item : Mapping[str, str]
+        ``item_id`` → PPCC code map, as returned by :func:`_ppcc_by_item`.
+
+    Returns
+    -------
+    str
+        ``"inv_001 · PPCC_1"``, or the bare ``item_id`` when no PPCC code is
+        known for it (so an unmapped item stays selectable rather than
+        disappearing behind an exception).
+
+    Notes
+    -----
+    Streamlit's ``selectbox`` type-ahead matches the *rendered* label, so
+    putting the PPCC code in the label is what makes typing ``PPCC_45`` filter
+    the list. Keeping both identifiers in one option avoids a second widget
+    that could desync from the item selection.
+    """
+    code = ppcc_by_item.get(str(item_id))
+    return f"{item_id} · {code}" if code else str(item_id)
+
+
 def _sig_stars(p: float | None) -> str:
     if p is None or (isinstance(p, float) and np.isnan(p)):
         return ""
@@ -537,9 +588,7 @@ def _proportion_ci(values: pd.Series, z: float = 1.96) -> tuple[float, float]:
     if bool(((vals == 0.0) | (vals == 1.0)).all()):
         return _wilson_ci(int(vals.sum()), n_items, z)
     mean = float(vals.mean())
-    standard_error = (
-        float(vals.std(ddof=1) / np.sqrt(n_items)) if n_items > 1 else 0.0
-    )
+    standard_error = float(vals.std(ddof=1) / np.sqrt(n_items)) if n_items > 1 else 0.0
     return (max(0.0, mean - z * standard_error), min(1.0, mean + z * standard_error))
 
 
@@ -878,6 +927,27 @@ def _load_worklist() -> pd.DataFrame:
 @st.cache_data
 def _load_stimuli() -> pd.DataFrame:
     return pd.read_csv(DATA_PROCESSED / "stimuli_phase1.csv", encoding="utf-8")
+
+
+@st.cache_data
+def _ppcc_by_item() -> dict[str, str]:
+    """Map ``item_id`` → PPCC code, from the canonical stimuli table.
+
+    ``problem_number`` (``"PPCC_45"``) is Hamami & Amalric's own per-inference
+    identifier and the one supervisors quote; ``item_id`` (``"inv_012"``) is the
+    dashboard's key. The mapping is 1:1 over the Phase-1 stimuli.
+
+    Returns
+    -------
+    dict[str, str]
+        ``{item_id: problem_number}``. Empty if the stimuli table lacks either
+        column, in which case callers fall back to bare ``item_id`` labels.
+    """
+    stim = _load_stimuli()
+    if not {"item_id", "problem_number"}.issubset(stim.columns):
+        return {}
+    pairs = stim[["item_id", "problem_number"]].dropna()
+    return dict(zip(pairs["item_id"].astype(str), pairs["problem_number"].astype(str)))
 
 
 @st.cache_data
@@ -2478,7 +2548,9 @@ def _tab_overview(df: pd.DataFrame, human_agg: pd.DataFrame) -> None:
     # Graded DV where available: proportion_correct == correct_bool for every
     # single-draw row (all Local, and Frontier models run once), so this only
     # changes the replicated Frontier arms. See _accuracy_table(graded=...).
-    acc_dv = "proportion_correct" if "proportion_correct" in df.columns else "correct_bool"
+    acc_dv = (
+        "proportion_correct" if "proportion_correct" in df.columns else "correct_bool"
+    )
     valid_rows = df.dropna(subset=[acc_dv])
     mean_acc = valid_rows[acc_dv].mean() if not valid_rows.empty else float("nan")
     fc_rows = df[df["regime"] == "verbalized_fc"]
@@ -2590,7 +2662,9 @@ def _tab_overview(df: pd.DataFrame, human_agg: pd.DataFrame) -> None:
 
     # Accuracy by validity × family, faceted by model
     st.subheader("Accuracy by validity and inference family")
-    acc2 = _accuracy_table(df, ["model_id", "validity", "inference_family"], graded=True)
+    acc2 = _accuracy_table(
+        df, ["model_id", "validity", "inference_family"], graded=True
+    )
     acc2["model_short"] = acc2["model_id"].map(_short_model)
     acc2["family_label"] = acc2["inference_family"].map(
         lambda f: FAMILY_LABELS.get(f, f)
@@ -4372,7 +4446,9 @@ def _tab_raw(responses: pd.DataFrame) -> None:
     st.markdown(
         "Inspect raw JSONL records for any (model, item) pair — "
         "independent of the sidebar filters. "
-        "Useful for verifying prompts and debugging parse failures."
+        "Useful for verifying prompts and debugging parse failures. "
+        "Items are listed as `item_id · PPCC code`; type either into the "
+        "**Item** box to filter the list."
     )
 
     has_source = "source" in responses.columns
@@ -4389,8 +4465,18 @@ def _tab_raw(responses: pd.DataFrame) -> None:
     sel_model = r_col.selectbox(
         "Model", all_models, format_func=_short_model, key="ri_m"
     )
+    ppcc_by_item = _ppcc_by_item()
     all_items = sorted(src_df["item_id"].dropna().unique())
-    sel_item = i_col.selectbox("Item", all_items, key="ri_i")
+    sel_item = i_col.selectbox(
+        "Item",
+        all_items,
+        format_func=lambda item_id: _item_ppcc_label(item_id, ppcc_by_item),
+        help=(
+            "Type an item_id (`inv_012`) or a PPCC code (`PPCC_45`) to filter. "
+            "PPCC codes are Hamami & Amalric (2024)'s per-inference numbering."
+        ),
+        key="ri_i",
+    )
 
     srow = _load_stimuli()
     srow = srow[srow["item_id"] == sel_item]
@@ -4716,7 +4802,10 @@ def _load_visual_scores(
     model_id: str, source: str = VISION_CANONICAL_SOURCE
 ) -> pd.DataFrame:
     path = (
-        _visual_source_dir(source) / _model_slug(model_id) / "exp4_visual" / "scores.jsonl"
+        _visual_source_dir(source)
+        / _model_slug(model_id)
+        / "exp4_visual"
+        / "scores.jsonl"
     )
     return _jsonl_to_df(path)
 
@@ -6330,6 +6419,64 @@ _DEGENERATION_FOCUS_COLS = {
 # viewport scrolls internally instead.
 _ITEM_VIEWPORT_HEIGHT = 460
 
+# ─── Classification audit (validate src/44's deterministic class assignments) ──
+#
+# The feature-level review above asks "did lexicon X fire faithfully here", one
+# feature at a time. That is a useful question and it survives as the Feature
+# check view, but it is not the question the taxonomy rests on. Since src/44
+# assigns the 11 taxonomy classes to every trace in the corpus with rules, the
+# question that decides whether those classes are real is "is THIS trace's class
+# assignment right", and it is asked here.
+#
+# Three things are put side by side for one trace: the rule's assignment with
+# the exact character span that triggered it, the src/16 feature values behind
+# it, and the LLM analyst's label for the same trace where one exists. The
+# reviewer's verdict is the tie-breaker between the last two.
+#
+# Verdicts are keyed by (gen_text_sha256, class), NOT by
+# (model_id, item_id, cot_condition): the rules are deterministic functions of
+# the text, so a verdict is a property of the text and the class. That key also
+# addresses a single replicate draw, which the feature-level key cannot, and it
+# means the ~76 traces sharing one of the six bare-answer texts are reviewed
+# once rather than 76 times. The count of traces a verdict covers is shown.
+CLASS_LABELS_PATH = PARSE_AUDIT_DIR / "reasoning_class_labels.csv"
+CLASS_LABEL_KEY = ["gen_text_sha256", "class"]
+CLASS_VERDICTS = ["correct", "wrong_class", "missed_class", "unsure"]
+_CLASS_VERDICT_DISPLAY: dict[str, str] = {
+    "—": "—",
+    "correct": "Correct (the class really is there)",
+    "wrong_class": "Wrong (the rule fired, the class is not there)",
+    "missed_class": "Missed (the class is there, the rule did not fire)",
+    "unsure": "Unsure / needs a second reader",
+}
+
+# tier -> (class table, raw bucket). Mirrors src/44's TIERS; the bucket is where
+# the trace text is fetched from for highlighting.
+CLASS_SOURCES: dict[str, tuple[Path, Path]] = {
+    "open_weights": (
+        DATA_PROCESSED / "reasoning_classes.csv",
+        RESULTS_RAW_CANONICAL,
+    ),
+    "frontier": (
+        DATA_PROCESSED / "reasoning_classes_frontier.csv",
+        RESULTS_RAW_FRONTIER,
+    ),
+    "native_effort": (
+        DATA_PROCESSED / "reasoning_classes_native_effort.csv",
+        RESULTS_RAW_FRONTIER_NATIVE_EFFORT,
+    ),
+}
+CLASS_VALIDATION_PATH = RESULTS / "tables" / "table47_class_rule_validation.csv"
+
+# src/44, imported for its RULES so the spans highlighted here are recomputed by
+# the same predicates that made the assignment. Re-deriving them from the CSV's
+# single stored offset would show only the first hit; re-implementing them would
+# let the view and the classifier drift.
+_CLASSIFY = _load_pipeline_module(
+    "44_classify_reasoning_patterns", "classify_reasoning_patterns"
+)
+_CLASS_RULES: dict[str, object] = {rule.name: rule for rule in _CLASSIFY.RULES}
+
 
 @st.cache_data
 def _load_reasoning_features() -> pd.DataFrame:
@@ -6406,30 +6553,58 @@ def _save_reasoning_label(record: dict) -> None:
     labels.to_csv(REASONING_LABELS_PATH, index=False, encoding="utf-8")
 
 
-def _highlight_lexicon_html(text: str, patterns: tuple, scroll: bool = True) -> str:
+def _lexicon_spans(text: str, patterns: tuple) -> list[tuple[int, int]]:
+    """Character spans every compiled regex in ``patterns`` matches in ``text``."""
+    return sorted({(m.start(), m.end()) for p in patterns for m in p.finditer(text)})
+
+
+def _highlight_spans_html(
+    text: str,
+    spans: Sequence[tuple[int, int]],
+    *,
+    scroll: bool = True,
+    color: str = SYS_GREEN,
+    text_color: str = "#1a7a37",
+) -> str:
     """
-    Render ``text`` with every match of a compiled-regex lexicon highlighted.
+    Render ``text`` with the given character spans highlighted.
 
-    Shows the reviewer exactly which spans a ``src/16`` feature regex fired on,
-    so they can judge whether the surface hit reflects the cognitive move it
-    proxies. An empty ``patterns`` tuple renders the plain (escaped) text.
-    Overlapping matches keep the first.
+    The span form is the general one: ``src/16`` lexicon hits arrive here as
+    regex match offsets (via :func:`_highlight_lexicon_html`), and taxonomy
+    evidence arrives as the ``evidence_start`` / ``evidence_end`` offsets
+    ``src/42`` recorded when it verified the quote against the trace. Both
+    highlight through this one code path, so a span shown to a reviewer is
+    always a real offset into the text and never a re-search that could land
+    somewhere else.
 
-    ``scroll=False`` drops the box's own scrollbar so the text flows at natural
-    height; used when the box lives inside a fixed-height ``st.container`` that
-    provides the single scroll, avoiding a nested scroll-within-scroll.
+    Parameters
+    ----------
+    text : str
+        The text to render. ``None`` is treated as empty.
+    spans : sequence of (int, int)
+        Half-open character ranges. Need not be sorted; overlapping spans keep
+        the first, and out-of-range spans are dropped rather than raising, since
+        a stale label should degrade to "not highlighted" rather than break the
+        page.
+    scroll : bool, keyword-only, default True
+        ``False`` drops the box's own scrollbar so the text flows at natural
+        height; used when the box lives inside a fixed-height ``st.container``
+        that provides the single scroll, avoiding a nested scroll-within-scroll.
+    color, text_color : str, keyword-only
+        Highlight border/background hue and the marked text colour, so different
+        kinds of evidence stay visually distinct.
     """
     text = text or ""
-    spans = sorted({(m.start(), m.end()) for p in patterns for m in p.finditer(text)})
+    ordered = sorted({(int(s), int(e)) for s, e in spans if 0 <= s < e <= len(text)})
     pieces: list[str] = []
     cursor = 0
-    for start, end in spans:
+    for start, end in ordered:
         if start < cursor:
             continue
         pieces.append(html.escape(text[cursor:start]))
         css = (
-            f"background:{_hex_to_rgba(SYS_GREEN, 0.16)};"
-            f"border:1px solid {SYS_GREEN};color:#1a7a37"
+            f"background:{_hex_to_rgba(color, 0.16)};"
+            f"border:1px solid {color};color:{text_color}"
         )
         pieces.append(
             f"<mark style='{css};font-weight:600;border-radius:4px;padding:0 3px'>"
@@ -6446,6 +6621,20 @@ def _highlight_lexicon_html(text: str, patterns: tuple, scroll: bool = True) -> 
         f"font-size:0.82rem;line-height:1.6;white-space:pre-wrap;color:{INK}'>"
         f"{body or '(empty)'}</div>"
     )
+
+
+def _highlight_lexicon_html(text: str, patterns: tuple, scroll: bool = True) -> str:
+    """
+    Render ``text`` with every match of a compiled-regex lexicon highlighted.
+
+    Shows the reviewer exactly which spans a ``src/16`` feature regex fired on,
+    so they can judge whether the surface hit reflects the cognitive move it
+    proxies. An empty ``patterns`` tuple renders the plain (escaped) text.
+    Overlapping matches keep the first. Thin wrapper over
+    :func:`_highlight_spans_html`.
+    """
+    text = text or ""
+    return _highlight_spans_html(text, _lexicon_spans(text, patterns), scroll=scroll)
 
 
 def _reasoning_focus_frame(
@@ -6704,8 +6893,15 @@ def _reasoning_consistency_panel() -> None:
     st.dataframe(labels, hide_index=True, use_container_width=True)
 
 
-def _tab_reasoning_audit(stimuli: pd.DataFrame) -> None:
-    st.subheader("Reasoning Audit — validate the reasoning-feature extractor")
+def _feature_check_view(stimuli: pd.DataFrame) -> None:
+    """
+    The original feature-level review: is lexicon X faithful on this trace?
+
+    Kept as a sub-view rather than deleted. It answers a narrower question than
+    the classification review beside it — whether one ``src/16`` column is a
+    keyword-only false positive — and that question still has to be answerable,
+    because the class rules are built on those columns.
+    """
     features = _load_reasoning_features()
     if features.empty:
         st.info(
@@ -6809,6 +7005,973 @@ def _tab_reasoning_audit(stimuli: pd.DataFrame) -> None:
     _render_reasoning_item(cand.iloc[cursor], feature, focus_col, stimuli)
     with st.expander("Review progress", expanded=False):
         _reasoning_consistency_panel()
+
+
+@st.cache_data
+def _load_reasoning_classes() -> pd.DataFrame:
+    """
+    Every tier's ``src/44`` class assignments, concatenated.
+
+    Empty frame when the classifier has not been run, which the view reports
+    rather than raising: a missing table is a "run this first", not a bug.
+    """
+    frames = [
+        pd.read_csv(path, encoding="utf-8")
+        for path, _ in CLASS_SOURCES.values()
+        if path.exists()
+    ]
+    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+
+
+@st.cache_data
+def _load_class_validation() -> pd.DataFrame:
+    """table47 (per-class precision/recall on each split), or an empty frame."""
+    if not CLASS_VALIDATION_PATH.exists():
+        return pd.DataFrame()
+    return pd.read_csv(CLASS_VALIDATION_PATH, encoding="utf-8")
+
+
+@st.cache_data
+def _load_analyst_labels() -> pd.DataFrame:
+    """The LLM analyst's verified labels (src/42), the reference to compare to."""
+    if not REASONING_TAXONOMY_LABELS.exists():
+        return pd.DataFrame()
+    return pd.read_csv(
+        REASONING_TAXONOMY_LABELS, encoding="utf-8", keep_default_na=False
+    )
+
+
+def _load_class_labels() -> pd.DataFrame:
+    """Read the reviewer's class verdicts (empty typed frame if absent)."""
+    if not CLASS_LABELS_PATH.exists():
+        return pd.DataFrame(
+            columns=[
+                *CLASS_LABEL_KEY,
+                "verdict",
+                "correct_class",
+                "note",
+                "model_id",
+                "item_id",
+                "cot_condition",
+                "timestamp_utc",
+            ]
+        )
+    return pd.read_csv(CLASS_LABELS_PATH, encoding="utf-8", keep_default_na=False)
+
+
+def _save_class_label(record: dict) -> None:
+    """
+    Upsert one class verdict, keyed by ``(gen_text_sha256, class)``.
+
+    Writes only under ``results/parse_audit/``, never ``data/`` — the same rule
+    the parse-audit and feature-audit writers follow, so a review session can
+    never mutate a pipeline output.
+    """
+    labels = _load_class_labels()
+    if not labels.empty:
+        stale = (labels["gen_text_sha256"] == record["gen_text_sha256"]) & (
+            labels["class"] == record["class"]
+        )
+        labels = labels[~stale]
+    labels = pd.concat([labels, pd.DataFrame([record])], ignore_index=True)
+    PARSE_AUDIT_DIR.mkdir(parents=True, exist_ok=True)
+    labels.to_csv(CLASS_LABELS_PATH, index=False, encoding="utf-8")
+
+
+def _class_trace_text(tier: str, model_id: str, sha: str) -> str:
+    """
+    The generation text behind one fingerprint, fetched from the tier's bucket.
+
+    Returns '' when the trace is no longer on disk, which the caller renders as
+    a warning rather than a blank card.
+    """
+    entry = CLASS_SOURCES.get(tier)
+    if entry is None:
+        return ""
+    _, bucket = entry
+    gens = _taxonomy_dedupe(
+        _jsonl_to_df(_taxonomy_gen_path(bucket / _model_slug(model_id)))
+    )
+    if gens.empty or "generated_text" not in gens.columns:
+        return ""
+    texts = gens["generated_text"].fillna("")
+    match = texts[texts.map(text_fingerprint) == sha]
+    return str(match.iloc[0]) if not match.empty else ""
+
+
+def _class_rule_spans(
+    class_name: str, text: str, features: pd.Series | None
+) -> list[tuple[int, int]]:
+    """
+    Every span the class's rule matched, recomputed with src/44's own predicate.
+
+    The stored ``trigger_start`` / ``trigger_end`` is only the first hit; a
+    reviewer judging whether a class is really present needs to see all of them.
+    Recomputing through the imported rule is what guarantees the highlight and
+    the assignment cannot disagree.
+    """
+    rule = _CLASS_RULES.get(class_name)
+    if rule is None or not text:
+        return []
+    return sorted(set(rule.spans(text, features)))
+
+
+def _analyst_label_for(analyst: pd.DataFrame, sha: str) -> pd.DataFrame:
+    """The analyst's rows for one fingerprint (empty frame when unlabelled)."""
+    if analyst.empty:
+        return pd.DataFrame()
+    return analyst[analyst["gen_text_sha256"] == sha]
+
+
+def _render_class_verdict_widget(row: pd.Series, n_traces: int, prefix: str) -> None:
+    """
+    Verdict controls for one (trace, class), with the existing value pre-filled.
+
+    ``prefix`` namespaces the widget keys. Both review queues render on every
+    rerun (they are sibling ``st.tabs``, and Streamlit executes every tab body),
+    so an unprefixed key collides the moment the same trace appears in both.
+    """
+    sha, class_name = str(row["gen_text_sha256"]), str(row["class"])
+    labels = _load_class_labels()
+    current = pd.DataFrame()
+    if not labels.empty:
+        current = labels[
+            (labels["gen_text_sha256"] == sha) & (labels["class"] == class_name)
+        ]
+    existing = current.iloc[0].to_dict() if not current.empty else {}
+
+    options = ["—", *CLASS_VERDICTS]
+    prior = str(existing.get("verdict", "—")) or "—"
+    col_verdict, col_class, col_note = st.columns([2, 1.4, 2])
+    with col_verdict:
+        verdict = st.selectbox(
+            f"Verdict — `{class_name}`",
+            options,
+            index=options.index(prior) if prior in options else 0,
+            format_func=lambda v: _CLASS_VERDICT_DISPLAY.get(v, v),
+            key=f"{prefix}_verdict_{sha}_{class_name}",
+        )
+    with col_class:
+        correct_class = st.selectbox(
+            "If wrong, which class?",
+            ["—", *sorted(_CLASS_RULES), "none of them"],
+            index=0,
+            key=f"{prefix}_correct_{sha}_{class_name}",
+            help="Only read when the verdict is 'wrong'; recorded so a "
+            "systematic confusion between two classes becomes countable.",
+        )
+    with col_note:
+        note = st.text_input(
+            "Note",
+            value=str(existing.get("note", "")),
+            key=f"{prefix}_note_{sha}_{class_name}",
+        )
+    if st.button("Save verdict", key=f"{prefix}_save_{sha}_{class_name}"):
+        if verdict == "—":
+            st.warning("Pick a verdict before saving.")
+            return
+        _save_class_label(
+            {
+                "gen_text_sha256": sha,
+                "class": class_name,
+                "verdict": verdict,
+                "correct_class": "" if correct_class == "—" else correct_class,
+                "note": note,
+                "model_id": row.get("model_id", ""),
+                "item_id": row.get("item_id", ""),
+                "cot_condition": row.get("cot_condition", ""),
+                "timestamp_utc": pd.Timestamp.utcnow().isoformat(),
+            }
+        )
+        st.success(f"Saved — this verdict covers {n_traces} trace(s) with this text.")
+        st.rerun()
+
+
+def _render_class_trace(
+    trace_rows: pd.DataFrame,
+    text: str,
+    features: pd.Series | None,
+    analyst: pd.DataFrame,
+    stimuli: pd.DataFrame,
+    prefix: str,
+) -> None:
+    """One trace: what the rules assigned, why, and what the analyst said."""
+    lead = trace_rows.iloc[0]
+    sha = str(lead["gen_text_sha256"])
+    same_text = int(lead.get("n_traces_sharing_text", 1))
+
+    header = (
+        f"**{_short_model(str(lead['model_id']))}**  ·  `{lead['item_id']}`  ·  "
+        f"{COT_LABELS.get(str(lead['cot_condition']), lead['cot_condition'])}"
+    )
+    if "replicate" in lead.index and pd.notna(lead["replicate"]):
+        header += f"  ·  replicate {int(lead['replicate'])}"
+    if int(lead.get("is_provider_summary", 0)):
+        header += "  ·  ⚠ provider-written summary, not the model's own trace"
+    st.markdown(header)
+    if same_text > 1:
+        st.caption(
+            f"{same_text} traces share this exact text, so one verdict settles "
+            "all of them. The rules are deterministic functions of the text."
+        )
+    if not text:
+        st.warning("The generation behind this fingerprint is no longer on disk.")
+
+    assigned = list(trace_rows["class"])
+    analyst_rows = _analyst_label_for(analyst, sha)
+    analyst_classes = (
+        sorted(set(analyst_rows["class"])) if not analyst_rows.empty else []
+    )
+
+    col_left, col_right = st.columns([1, 1.3])
+    with col_left:
+        stim = stimuli[stimuli["item_id"] == lead["item_id"]]
+        if not stim.empty:
+            correct_idx = (
+                int(stim.iloc[0]["correct_answer_index"])
+                if pd.notna(stim.iloc[0].get("correct_answer_index"))
+                else -1
+            )
+            _render_problem(stim.iloc[0], None, correct_idx)
+        st.markdown("**Rules assigned**")
+        assigned_columns = [
+            "class",
+            "class_group",
+            "is_primary",
+            "rule_id",
+            "n_triggers",
+        ]
+        st.dataframe(
+            trace_rows[[c for c in assigned_columns if c in trace_rows.columns]],
+            hide_index=True,
+            use_container_width=True,
+        )
+        st.markdown("**LLM analyst said**")
+        if analyst_classes:
+            missed = [c for c in analyst_classes if c not in assigned]
+            spurious = [c for c in assigned if c not in analyst_classes]
+            st.caption(", ".join(f"`{c}`" for c in analyst_classes))
+            if missed:
+                st.caption(f"Rules missed: {', '.join(f'`{c}`' for c in missed)}")
+            if spurious:
+                st.caption(
+                    "Rules added: "
+                    + ", ".join(f"`{c}`" for c in spurious)
+                    + " (may be a real behaviour the analyst did not record)"
+                )
+        else:
+            st.caption("Not in the analyst's 403-trace sample.")
+        if features is not None:
+            _render_degeneration_metrics(features)
+
+    with col_right:
+        focus = st.selectbox(
+            "Highlight the trigger for",
+            assigned,
+            key=f"{prefix}_focus_{sha}",
+            help="The character spans src/44's rule matched, recomputed with "
+            "the same predicate that made the assignment.",
+        )
+        spans = _class_rule_spans(focus, text, features)
+        st.caption(
+            f"`{_CLASS_RULES[focus].rule_id}` — {_CLASS_RULES[focus].describe}"
+            f"  ·  {len(spans)} span(s)"
+            + (
+                "  ·  no span: the evidence is the whole (short) trace"
+                if not spans
+                else ""
+            )
+        )
+        with st.container(height=_ITEM_VIEWPORT_HEIGHT):
+            st.markdown(
+                _highlight_spans_html(text, spans, scroll=False),
+                unsafe_allow_html=True,
+            )
+
+    _render_class_verdict_widget(
+        trace_rows[trace_rows["class"] == focus].iloc[0], same_text, prefix
+    )
+
+
+def _class_review_queue(
+    classes: pd.DataFrame, analyst: pd.DataFrame, mode: str
+) -> pd.DataFrame:
+    """
+    The traces to review, one row per (trace, class), ordered by the chosen mode.
+
+    ``disagreements`` is the mode that earns its time: the traces where the rules
+    and the analyst differ are where either the rule or the reference is wrong,
+    and both outcomes are findings.
+    """
+    if classes.empty:
+        return classes
+    if mode == "all traces":
+        return classes
+    if analyst.empty:
+        return classes.iloc[0:0]
+    analyst_pairs = set(zip(analyst["gen_text_sha256"], analyst["class"]))
+    labelled = set(analyst["gen_text_sha256"])
+    in_sample = classes[classes["gen_text_sha256"].isin(labelled)]
+    if mode == "analyst-labelled only":
+        return in_sample
+    pairs = list(zip(in_sample["gen_text_sha256"], in_sample["class"]))
+    return in_sample[[pair not in analyst_pairs for pair in pairs]]
+
+
+def _class_coverage_panel(classes: pd.DataFrame) -> None:
+    """Per-class held-out scores, review progress, and the extrapolation gap."""
+    validation = _load_class_validation()
+    st.markdown("#### Rule quality on the held-out third")
+    if validation.empty:
+        st.info(
+            "`table47_class_rule_validation.csv` not found — run "
+            "`python -m src.44_classify_reasoning_patterns` first."
+        )
+    else:
+        held = validation[validation["split"] == "heldout"]
+        columns = [
+            "class",
+            "n_reference_traces",
+            "precision",
+            "recall",
+            "f1",
+            "low_confidence",
+            "asserted_by_rules",
+        ]
+        # `level` is dropped from each view rather than shown as a column: the
+        # two levels must not be read as one ranked list, since a group's score
+        # is not comparable to its own members'.
+        st.dataframe(
+            held.loc[held["level"] == "group", columns],
+            hide_index=True,
+            use_container_width=True,
+        )
+        st.caption(
+            "The three **super-classes** above are the reporting level. Every "
+            "class flagged `low_confidence` below sits inside `geometric_work`, "
+            "and the group scores higher than any of them: the rules and the "
+            "analysts agree that geometric work is happening and disagree about "
+            "which kind. Note `geometric_work` fires on 95 to 98 percent of "
+            "traces, so it is a denominator to contrast against, not a headline."
+        )
+        st.dataframe(
+            held.loc[held["level"] == "class", columns],
+            hide_index=True,
+            use_container_width=True,
+        )
+        st.caption(
+            "Precision here is a **lower bound**: the analyst reference records "
+            "what a reader chose to note (1.5 classes per trace), not every "
+            "behaviour a trace shows, so a rule 'false positive' may be a real "
+            "behaviour the reference omits. Separating those two is what this "
+            "tab is for. `low_confidence` marks held-out F1 below "
+            f"{_CLASSIFY.LOW_CONFIDENCE_F1}, fixed before any rule was written."
+        )
+
+    st.markdown("#### Review progress")
+    labels = _load_class_labels()
+    col_a, col_b, col_c = st.columns(3)
+    col_a.metric("Class verdicts saved", len(labels))
+    if not classes.empty:
+        col_b.metric("Traces classified", int(classes["gen_text_sha256"].nunique()))
+    if not labels.empty:
+        col_c.metric("Distinct classes reviewed", int(labels["class"].nunique()))
+        st.dataframe(
+            labels.groupby(["class", "verdict"]).size().rename("n").reset_index(),
+            hide_index=True,
+            use_container_width=True,
+        )
+
+    st.markdown("#### The extrapolation gap")
+    st.caption(
+        "Every one of the 403 analyst-labelled traces is **frontier**. The rules "
+        "were induced there and are applied to the open-weights tier, which "
+        "differs in kind (prompt echo, degeneration loops, spontaneous <think> "
+        "drift). Held-out precision and recall describe the frontier tier only; "
+        "reviewing open-weights traces below is what closes that gap."
+    )
+    if not labels.empty and not classes.empty:
+        tier_of = dict(zip(classes["gen_text_sha256"], classes["tier"]))
+        reviewed_tiers = pd.Series(
+            [tier_of.get(sha, "unknown") for sha in labels["gen_text_sha256"]]
+        )
+        st.dataframe(
+            reviewed_tiers.value_counts().rename("verdicts").reset_index(names="tier"),
+            hide_index=True,
+            use_container_width=True,
+        )
+
+
+def _classification_review_view(stimuli: pd.DataFrame, mode: str, prefix: str) -> None:
+    """Page through the review queue one (trace, class) at a time."""
+    classes = _load_reasoning_classes()
+    if classes.empty:
+        st.info(
+            "No class assignments found — run "
+            "`python -m src.44_classify_reasoning_patterns` first."
+        )
+        return
+    analyst = _load_analyst_labels()
+
+    with st.expander("Filters & scope", expanded=False):
+        tiers = st.multiselect(
+            "Tier",
+            sorted(classes["tier"].dropna().unique()),
+            default=sorted(classes["tier"].dropna().unique()),
+            key=f"{prefix}_tiers",
+        )
+        class_filter = st.multiselect(
+            "Class",
+            sorted(classes["class"].dropna().unique()),
+            default=[],
+            key=f"{prefix}_classes",
+            help="Empty means every class.",
+        )
+        primary_only = st.checkbox(
+            "Primary assignment only", value=False, key=f"{prefix}_primary"
+        )
+
+    queue = _class_review_queue(classes, analyst, mode)
+    queue = queue[queue["tier"].isin(tiers)]
+    if class_filter:
+        queue = queue[queue["class"].isin(class_filter)]
+    if primary_only:
+        queue = queue[queue["is_primary"].astype(str).str.lower().isin(("true", "1"))]
+    if queue.empty:
+        st.info("Nothing matches the current queue and filters.")
+        return
+
+    # One card per trace, not per (trace, class): the reviewer reads the trace
+    # once and judges each class the rules put on it.
+    traces = queue.drop_duplicates("gen_text_sha256").reset_index(drop=True)
+    n = len(traces)
+    st.markdown(
+        f"**{n}** trace(s) in the *{mode}* queue  ·  "
+        f"**{len(queue)}** (trace, class) assignment(s)."
+    )
+
+    signature = (mode, tuple(tiers), tuple(class_filter), primary_only)
+    if st.session_state.get(f"{prefix}_sig") != signature:
+        st.session_state[f"{prefix}_sig"] = signature
+        st.session_state[f"{prefix}_cursor"] = 0
+    cursor = max(0, min(int(st.session_state.get(f"{prefix}_cursor", 0)), n - 1))
+
+    nav_prev, nav_next, nav_pos = st.columns([1, 1, 3])
+    with nav_prev:
+        if st.button("◀ Prev", key=f"{prefix}_prev", disabled=cursor == 0):
+            st.session_state[f"{prefix}_cursor"] = cursor - 1
+            st.rerun()
+    with nav_next:
+        if st.button("Next ▶", key=f"{prefix}_next", disabled=cursor >= n - 1):
+            st.session_state[f"{prefix}_cursor"] = cursor + 1
+            st.rerun()
+    with nav_pos:
+        st.caption(f"Trace {cursor + 1} / {n}")
+
+    sha = str(traces.iloc[cursor]["gen_text_sha256"])
+    trace_rows = classes[classes["gen_text_sha256"] == sha].copy()
+    trace_rows["n_traces_sharing_text"] = len(
+        trace_rows.drop_duplicates(
+            ["model_id", "item_id", "cot_condition", "replicate"]
+        )
+    )
+    lead = trace_rows.iloc[0]
+    text = _class_trace_text(str(lead["tier"]), str(lead["model_id"]), sha)
+    features = _reasoning_feature_row(sha)
+    _render_class_trace(trace_rows, text, features, analyst, stimuli, prefix)
+
+
+def _reasoning_feature_row(sha: str) -> pd.Series | None:
+    """The src/16 feature row behind one fingerprint, or None when absent."""
+    features = _load_reasoning_features()
+    if features.empty or "gen_text_sha256" not in features.columns:
+        return None
+    match = features[features["gen_text_sha256"] == sha]
+    return match.iloc[0] if not match.empty else None
+
+
+def _tab_reasoning_audit(stimuli: pd.DataFrame) -> None:
+    """
+    Reasoning Audit: is the deterministic classification of this trace right?
+
+    Four views. The first three are about ``src/44``'s class assignments, which
+    is what the taxonomy now rests on; the last is the original feature-level
+    check, kept because the class rules are built on those feature columns.
+    """
+    st.subheader("Reasoning Audit — validate the reasoning classification")
+    view_review, view_disagree, view_coverage, view_features = st.tabs(
+        [
+            "Classification review",
+            "Disagreements",
+            "Coverage & rule quality",
+            "Feature check (src/16)",
+        ]
+    )
+    with view_review:
+        st.caption(
+            "One trace at a time: what `src/44` assigned, the exact span that "
+            "triggered each rule, and the LLM analyst's label where the trace is "
+            "one of the 403 it read. Verdicts upsert to "
+            "`results/parse_audit/reasoning_class_labels.csv`."
+        )
+        queue_mode = st.radio(
+            "Queue",
+            ["all traces", "analyst-labelled only"],
+            horizontal=True,
+            key="cls_mode_review",
+        )
+        _classification_review_view(stimuli, queue_mode, "clsrev")
+    with view_disagree:
+        st.caption(
+            "Assignments the rules made that the analyst did not record for the "
+            "same trace. Either the rule is wrong or the reference is incomplete, "
+            "and both answers are worth having — this is where review time pays."
+        )
+        _classification_review_view(stimuli, "disagreements", "clsdis")
+    with view_coverage:
+        _class_coverage_panel(_load_reasoning_classes())
+    with view_features:
+        st.caption(
+            "The original check: is one `src/16` lexicon faithful on this trace, "
+            "or a keyword-only false positive? Verdicts upsert to "
+            "`results/parse_audit/reasoning_audit_labels.csv`."
+        )
+        _feature_check_view(stimuli)
+
+
+# ─── Tab: Reasoning Taxonomy (model-agnostic trace inspection) ────────────────
+#
+# The Reasoning Audit above can only show a generation that ``src/16`` scored,
+# which means a CoT-style trace from one of two buckets. This tab drops that
+# restriction: it reads generations straight from any raw bucket, for every
+# variant including plain ``full``, so a bare 6-word commitment with no visible
+# reasoning is inspectable on the same footing as a 20,000-word think trace.
+# "Committed with no visible reasoning" is a category, and a view that cannot
+# display it cannot record it.
+#
+# Two label layers sit side by side, never merged:
+#   - the AGENT layer, ``data/processed/reasoning_taxonomy_labels.csv`` from
+#     ``src/42``: read-only here, every row already past the evidence gate, and
+#     highlighted using the character offsets ``src/42`` recorded rather than by
+#     re-searching for the quote;
+#   - the HUMAN layer, ``results/parse_audit/reasoning_taxonomy_labels.csv``:
+#     this tab's only write, an upsert keyed
+#     (model_id, item_id, cot_condition, class) and fingerprinted by
+#     ``gen_text_sha256`` per the ``03c`` staleness rule.
+# Personal-only, like the Reasoning Audit.
+
+TAXONOMY_LABELS_PATH = PARSE_AUDIT_DIR / "reasoning_taxonomy_labels.csv"
+TAXONOMY_LABEL_KEY = ["model_id", "item_id", "cot_condition", "class"]
+TAXONOMY_VERDICTS = ["present", "absent", "partial", "miscoded"]
+_TAXONOMY_VERDICT_DISPLAY: dict[str, str] = {
+    "—": "—",
+    "present": "Present (the class is really there)",
+    "absent": "Absent (the label does not fit)",
+    "partial": "Partial / secondary at most",
+    "miscoded": "Miscoded (a different class fits better)",
+}
+
+# Buckets this tab can read, label -> raw directory. A superset of ``SOURCES``:
+# native-effort and the vision tiers are here because the taxonomy is about
+# *any* response, while ``SOURCES`` is the Phase-1 responses registry and must
+# not gain entries that ``_load_responses`` would then concatenate into the
+# text frame. Missing directories are skipped at render time, not asserted.
+TAXONOMY_SOURCES: dict[str, Path] = {
+    "raw-frontier (hosted, no_cot/cot/think)": RESULTS_RAW_FRONTIER,
+    "raw-frontier-native-effort (provider summaries)": (
+        RESULTS_RAW_FRONTIER_NATIVE_EFFORT
+    ),
+    "raw-tok1024 (local canonical)": RESULTS_RAW_CANONICAL,
+    "raw (local, 256-token)": RESULTS / "raw",
+    "raw-frontier-visual (Exp 4 hosted)": RESULTS / "raw-frontier-visual",
+}
+
+# variant -> condition, mirroring src/16's VARIANT_TO_COT. An unregistered
+# variant renders under its own raw name rather than being dropped, because in
+# this tab an unknown variant is something to look at, not something to hide.
+_TAXONOMY_VARIANT_TO_COT: dict[str, str] = {
+    "full": "no_cot",
+    "full_cot": "cot",
+    "full_think": "think",
+    "full_native_effort": "native_effort",
+}
+
+# The evidence gate, imported rather than reimplemented, so a quote a human
+# pastes here is checked by exactly the code that checked the agents'.
+_TAXONOMY_CONSOLIDATE = _load_pipeline_module(
+    "42_consolidate_reasoning_taxonomy", "consolidate_reasoning_taxonomy"
+)
+_locate_quote = _TAXONOMY_CONSOLIDATE.locate_quote
+
+
+@st.cache_data
+def _taxonomy_verified_labels() -> pd.DataFrame:
+    """
+    The agent labels that passed the ``src/42`` evidence gate (read-only).
+
+    Empty frame when the taxonomy pass has not been consolidated yet, which is
+    the normal state before the analysts have run.
+    """
+    if not REASONING_TAXONOMY_LABELS.exists():
+        return pd.DataFrame()
+    return pd.read_csv(REASONING_TAXONOMY_LABELS, encoding="utf-8")
+
+
+def _taxonomy_dedupe(gens: pd.DataFrame) -> pd.DataFrame:
+    """
+    One row per (item_id, variant, **replicate**), via ``src.utils``.
+
+    Deliberately not this module's ``_dedupe_generations``, which keys on
+    (item_id, variant) alone and therefore keeps a single arbitrary draw per
+    cell. See the import comment at the top of the file.
+    """
+    if gens.empty or "item_id" not in gens.columns:
+        return gens
+    gens = gens.copy()
+    if "variant" not in gens.columns:
+        gens["variant"] = "full"
+    gens["variant"] = gens["variant"].fillna("full")
+    return _dedupe_generations_by_replicate(gens)
+
+
+def _taxonomy_gen_path(model_dir: Path) -> Path:
+    """
+    The generations file for one model directory, text or vision layout.
+
+    Phase-1 text runs write ``<model>/generations.jsonl``; Exp-4 vision runs
+    write ``<model>/exp4_visual/generations.jsonl``. Resolving both here is what
+    makes the vision buckets genuinely reachable from this tab rather than
+    silently empty. Falls back to the text path so a missing file surfaces as
+    "no generations" at the usual place.
+    """
+    vision = model_dir / "exp4_visual" / "generations.jsonl"
+    return vision if vision.exists() else model_dir / "generations.jsonl"
+
+
+@st.cache_data
+def _taxonomy_trace_index(source_label: str) -> pd.DataFrame:
+    """
+    One row per generation draw in a bucket: provenance only, no text.
+
+    Keeping the text out of the index is what lets the picker stay responsive on
+    a bucket holding hundreds of multi-thousand-word think traces; the text is
+    fetched for the single selected draw by :func:`_taxonomy_trace_text`.
+    """
+    directory = TAXONOMY_SOURCES.get(source_label)
+    if directory is None or not directory.exists():
+        return pd.DataFrame()
+    frames: list[pd.DataFrame] = []
+    for model_dir in sorted(p for p in directory.iterdir() if p.is_dir()):
+        gens = _taxonomy_dedupe(_jsonl_to_df(_taxonomy_gen_path(model_dir)))
+        if gens.empty:
+            continue
+        gens = gens.copy()
+        gens["model_id"] = gens.get("model_id", model_dir.name)
+        gens["model_id"] = gens["model_id"].fillna(model_dir.name)
+        text = gens.get("generated_text", pd.Series("", index=gens.index)).fillna("")
+        gens["word_len"] = text.str.split().str.len().fillna(0).astype(int)
+        gens["gen_text_sha256"] = text.map(text_fingerprint)
+        gens["cot_condition"] = (
+            gens["variant"].map(_TAXONOMY_VARIANT_TO_COT).fillna(gens["variant"])
+        )
+        keep = [
+            "model_id",
+            "item_id",
+            "variant",
+            "cot_condition",
+            "replicate",
+            "finish_reason",
+            "word_len",
+            "gen_text_sha256",
+        ]
+        frames.append(gens[[c for c in keep if c in gens.columns]])
+    if not frames:
+        return pd.DataFrame()
+    return pd.concat(frames, ignore_index=True)
+
+
+def _taxonomy_trace_text(source_label: str, model_id: str, sha: str) -> str:
+    """The generation text behind one fingerprint, or '' if it is no longer there."""
+    directory = TAXONOMY_SOURCES.get(source_label)
+    if directory is None:
+        return ""
+    gens = _taxonomy_dedupe(
+        _jsonl_to_df(_taxonomy_gen_path(directory / _model_slug(model_id)))
+    )
+    if gens.empty or "generated_text" not in gens.columns:
+        return ""
+    texts = gens["generated_text"].fillna("")
+    match = texts[texts.map(text_fingerprint) == sha]
+    return str(match.iloc[0]) if not match.empty else ""
+
+
+def _load_taxonomy_labels() -> pd.DataFrame:
+    """Read the human taxonomy labels (empty typed frame if absent, uncached)."""
+    if not TAXONOMY_LABELS_PATH.exists():
+        return pd.DataFrame(
+            columns=[
+                *TAXONOMY_LABEL_KEY,
+                "variant",
+                "verdict",
+                "evidence_quote",
+                "evidence_start",
+                "evidence_end",
+                "note",
+                "gen_text_sha256",
+                "timestamp_utc",
+            ]
+        )
+    return pd.read_csv(TAXONOMY_LABELS_PATH, encoding="utf-8")
+
+
+def _save_taxonomy_label(record: dict) -> None:
+    """Upsert one human taxonomy verdict; writes only under results/parse_audit/."""
+    labels = _load_taxonomy_labels()
+    if not labels.empty:
+        key_mask = pd.Series(True, index=labels.index)
+        for key in TAXONOMY_LABEL_KEY:
+            key_mask &= labels.get(key) == record[key]
+        labels = labels[~key_mask]
+    labels = pd.concat([labels, pd.DataFrame([record])], ignore_index=True)
+    PARSE_AUDIT_DIR.mkdir(parents=True, exist_ok=True)
+    labels.to_csv(TAXONOMY_LABELS_PATH, index=False, encoding="utf-8")
+
+
+def _taxonomy_vocabulary(verified: pd.DataFrame, human: pd.DataFrame) -> list[str]:
+    """Class names seen in either label layer, so the picker follows the data."""
+    names: set[str] = set()
+    for frame in (verified, human):
+        if not frame.empty and "class" in frame.columns:
+            names |= {str(c) for c in frame["class"].dropna().unique()}
+    return sorted(names)
+
+
+def _render_taxonomy_evidence(rows: pd.DataFrame, text: str) -> None:
+    """Show the agent labels for one trace, with their verified spans marked."""
+    if rows.empty:
+        st.caption(
+            "No agent labels for this trace. It is outside the `src/41` worklist, "
+            "or the analysts have not covered it yet."
+        )
+        st.markdown(
+            _highlight_spans_html(text, [], scroll=False), unsafe_allow_html=True
+        )
+        return
+    primary = rows[rows["is_primary"].astype(str).str.lower() == "true"]
+    st.markdown(
+        "**Agent labels** — primary: "
+        + (f"`{primary['class'].iloc[0]}`" if not primary.empty else "_none_")
+    )
+    st.dataframe(
+        rows[
+            [
+                c
+                for c in (
+                    "class",
+                    "subclass",
+                    "is_primary",
+                    "confidence",
+                    "analyst",
+                    "match_mode",
+                    "evidence_quote",
+                )
+                if c in rows.columns
+            ]
+        ],
+        hide_index=True,
+        use_container_width=True,
+    )
+    spans = [
+        (int(s), int(e))
+        for s, e in zip(rows.get("evidence_start", []), rows.get("evidence_end", []))
+        if pd.notna(s) and pd.notna(e)
+    ]
+    soft = (rows.get("match_mode") == "whitespace_normalized").sum()
+    if soft:
+        st.caption(
+            f"{int(soft)} of {len(rows)} excerpts matched only after collapsing "
+            "whitespace; their spans are approximate at the edges."
+        )
+    st.markdown(
+        _highlight_spans_html(
+            text, spans, scroll=False, color=SYS_PURPLE, text_color="#3b39a8"
+        ),
+        unsafe_allow_html=True,
+    )
+
+
+def _render_taxonomy_label_widget(
+    row: pd.Series, text: str, vocabulary: list[str]
+) -> None:
+    """
+    Record a human verdict on one class for one trace.
+
+    A pasted excerpt is run through ``src/42.locate_quote`` before saving, so the
+    human layer is held to the same standard as the agent layer: a quote that is
+    not in the trace is refused here rather than discovered at consolidation.
+    """
+    key = f"{row['model_id']}|{row['item_id']}|{row['cot_condition']}"
+    col_class, col_verdict = st.columns([1, 1])
+    with col_class:
+        options = [*vocabulary, "(new class…)"] if vocabulary else ["(new class…)"]
+        picked = st.selectbox("Class", options, key=f"tax_c_{key}")
+        class_name = picked
+        if picked == "(new class…)":
+            class_name = st.text_input(
+                "New class name", key=f"tax_nc_{key}", placeholder="lower_snake_case"
+            ).strip()
+    with col_verdict:
+        choice = st.selectbox(
+            "Verdict",
+            ["—", *TAXONOMY_VERDICTS],
+            format_func=lambda v: _TAXONOMY_VERDICT_DISPLAY.get(v, v),
+            key=f"tax_v_{key}",
+        )
+    quote = st.text_input(
+        "Evidence excerpt (verbatim from the trace, optional)", key=f"tax_q_{key}"
+    )
+    note = st.text_input("Note (optional)", key=f"tax_n_{key}")
+
+    if not st.button("Save taxonomy verdict", key=f"tax_s_{key}"):
+        return
+    if choice == "—" or not class_name:
+        st.warning("Pick a class and a verdict before saving.")
+        return
+    start, end = "", ""
+    if quote.strip():
+        located = _locate_quote(quote, text)
+        if located is None:
+            st.error(
+                "That excerpt is not in this trace. Copy it verbatim, or leave the "
+                "field empty — the same rule src/42 applies to the agents."
+            )
+            return
+        start, end, mode = located
+        if mode != "exact":
+            st.info("Matched after collapsing whitespace; recorded as such.")
+    _save_taxonomy_label(
+        {
+            "model_id": row["model_id"],
+            "item_id": row["item_id"],
+            "cot_condition": row["cot_condition"],
+            "class": class_name,
+            "variant": row["variant"],
+            "verdict": choice,
+            "evidence_quote": quote,
+            "evidence_start": start,
+            "evidence_end": end,
+            "note": note,
+            "gen_text_sha256": row["gen_text_sha256"],
+            "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        }
+    )
+    st.success(f"Saved: {choice} for {row['item_id']} · {class_name}.")
+
+
+def _tab_reasoning_taxonomy(stimuli: pd.DataFrame) -> None:
+    st.subheader("Reasoning Taxonomy — inspect and label any response")
+    with st.expander("What this is", expanded=False):
+        st.caption(
+            "Model-agnostic trace inspection: any bucket, any variant, including "
+            "`full` (no-CoT) responses that carry no visible reasoning at all. "
+            "Purple highlights are agent evidence excerpts, shown at the exact "
+            "character offsets `src/42` verified them at — not re-searched. Your "
+            "verdicts upsert to `results/parse_audit/reasoning_taxonomy_labels.csv` "
+            "and never touch the agent layer."
+        )
+    available = [s for s, d in TAXONOMY_SOURCES.items() if d.exists()]
+    if not available:
+        st.info("No raw buckets found under `results/`.")
+        return
+
+    source_label = st.selectbox("Bucket", available, key="tax_src")
+    index = _taxonomy_trace_index(source_label)
+    if index.empty:
+        st.info(f"No generations under `{TAXONOMY_SOURCES[source_label]}`.")
+        return
+
+    col_m, col_c, col_i = st.columns([1.4, 1, 1])
+    with col_m:
+        models = sorted(index["model_id"].dropna().unique())
+        model_id = st.selectbox("Model", models, format_func=_short_model, key="tax_m")
+    scoped = index[index["model_id"] == model_id]
+    with col_c:
+        conditions = sorted(scoped["cot_condition"].dropna().unique())
+        condition = st.selectbox(
+            "Condition",
+            conditions,
+            format_func=lambda c: COT_LABELS.get(c, c),
+            key="tax_cot",
+        )
+    scoped = scoped[scoped["cot_condition"] == condition].sort_values(
+        ["item_id", "replicate"] if "replicate" in scoped.columns else ["item_id"]
+    )
+    with col_i:
+
+        def _draw_label(i: int) -> str:
+            row = scoped.iloc[i]
+            rep = f" · rep {int(row['replicate'])}" if "replicate" in row.index else ""
+            return f"{row['item_id']}{rep} · {int(row['word_len'])}w"
+
+        position = st.selectbox(
+            "Draw",
+            range(len(scoped)),
+            format_func=_draw_label,
+            key="tax_draw",
+        )
+    row = scoped.iloc[position]
+
+    text = _taxonomy_trace_text(source_label, model_id, row["gen_text_sha256"])
+    verified = _taxonomy_verified_labels()
+    trace_labels = (
+        verified[verified["gen_text_sha256"] == row["gen_text_sha256"]]
+        if not verified.empty and "gen_text_sha256" in verified.columns
+        else pd.DataFrame()
+    )
+
+    with st.container(border=True):
+        st.markdown(
+            f"**{_short_model(model_id)}**  ·  `{row['item_id']}`  ·  "
+            f"`{row['variant']}`  ·  {int(row['word_len'])} words  ·  "
+            f"finish `{row.get('finish_reason', '—')}`"
+        )
+        if int(row["word_len"]) == 0:
+            st.warning("Empty generation — the model produced no text at all.")
+        elif int(row["word_len"]) < 15:
+            st.info(
+                "Very short response: there may be no reasoning to read, only a "
+                "commitment. That is itself a category."
+            )
+        with st.container(height=_ITEM_VIEWPORT_HEIGHT):
+            col_ref, col_read = st.columns([1, 1])
+            with col_ref:
+                stim = stimuli[stimuli["item_id"] == row["item_id"]]
+                if not stim.empty:
+                    correct_idx = int(stim.iloc[0]["correct_answer_index"])
+                    n_conc = int(stim.iloc[0]["n_conclusions"])
+                    trace = _reparse(text, n_conc, row.get("finish_reason"))
+                    _render_problem(stim.iloc[0], trace.decision_index, correct_idx)
+                else:
+                    st.caption(f"`{row['item_id']}` is not in the stimulus table.")
+            with col_read:
+                _render_taxonomy_evidence(trace_labels, text)
+
+        _render_taxonomy_label_widget(
+            row, text, _taxonomy_vocabulary(verified, _load_taxonomy_labels())
+        )
+
+    with st.expander("Saved taxonomy verdicts", expanded=False):
+        human = _load_taxonomy_labels()
+        st.metric("Saved human verdicts", len(human))
+        if not human.empty:
+            st.dataframe(human, hide_index=True, use_container_width=True)
+            st.download_button(
+                "Download taxonomy labels CSV",
+                human.to_csv(index=False).encode("utf-8"),
+                file_name="reasoning_taxonomy_labels.csv",
+                mime="text/csv",
+                key="dl_tax_labels",
+            )
 
 
 # ─── Tab: Results Explorer (re-slice results by model subset) ─────────────────
@@ -8022,9 +9185,7 @@ def _as01(series: pd.Series) -> pd.Series:
     # .map (not .replace) to avoid the pandas 2.x replace-downcast FutureWarning;
     # every value a rate column can hold is covered, so no cell becomes spurious NaN.
     return pd.to_numeric(
-        series.map(
-            {True: 1.0, False: 0.0, "True": 1.0, "False": 0.0, 0: 0.0, 1: 1.0}
-        ),
+        series.map({True: 1.0, False: 0.0, "True": 1.0, "False": 0.0, 0: 0.0, 1: 1.0}),
         errors="coerce",
     )
 
@@ -8272,7 +9433,9 @@ def _gradient_table(
     if green_pct:
         styler = styler.background_gradient(cmap="Blues", subset=green_pct)
     if red_cols:
-        styler = styler.background_gradient(cmap="Reds", subset=red_cols, vmin=0.0, vmax=1.0)
+        styler = styler.background_gradient(
+            cmap="Reds", subset=red_cols, vmin=0.0, vmax=1.0
+        )
     return styler
 
 
@@ -8299,7 +9462,14 @@ def _rze_feature_signature(features: pd.DataFrame, sel_models: list[str]) -> Non
         st.info("No rows for this condition.")
         return
     dens = [c for c in _SIGNATURE_DENSITY_COLS if c in agg.columns]
-    cols = ["model_id", "n_items", *dens, "commit_rate", "truncation_rate", "degenerate_rate"]
+    cols = [
+        "model_id",
+        "n_items",
+        *dens,
+        "commit_rate",
+        "truncation_rate",
+        "degenerate_rate",
+    ]
     agg = agg.sort_values("necessity_negation_per_1k", ascending=False)
     disp = agg[cols].rename(columns={"model_id": "Model", **_SIGNATURE_LABELS})
     disp["Model"] = disp["Model"].map(_short_model)
@@ -8326,8 +9496,8 @@ def _rze_locking_signature(
     """H1 in the trace: necessity affirmation vs negation on invalid locking items."""
     st.markdown(
         "**H1 — Locking signature in the trace.** On the invalid *locking* circle "
-        "items, `Necessity+` (\"the circles **must** intersect\") is the surface "
-        "trace of committing to the lure; `Necessity−` (\"not necessarily\") is "
+        'items, `Necessity+` ("the circles **must** intersect") is the surface '
+        'trace of committing to the lure; `Necessity−` ("not necessarily") is '
         "resisting it. Models toward the upper-left commit more; colour shows "
         "whether that costs accuracy on those very items."
     )
@@ -8355,7 +9525,9 @@ def _rze_locking_signature(
         & acc_resp["is_locking"].eq(True)
         & (acc_resp["cot_condition"] == cot)
     ]
-    acc = _accuracy_table(acc_items, ["model_id"], graded=True)[["model_id", "accuracy"]]
+    acc = _accuracy_table(acc_items, ["model_id"], graded=True)[
+        ["model_id", "accuracy"]
+    ]
     grp = grp.merge(acc, on="model_id", how="left")
     grp["Model"] = grp["model_id"].map(_short_model)
     fig = px.scatter(
@@ -8404,7 +9576,14 @@ def _rze_truncation(effort_agg: pd.DataFrame, sel_models: list[str]) -> None:
     agg["Condition"] = agg["cot_condition"].map(lambda c: COT_LABELS.get(c, c))
     agg = agg.sort_values(["truncation_rate", "degenerate_rate"], ascending=False)
     disp = agg[
-        ["Model", "Condition", "n_items", "truncation_rate", "degenerate_rate", "stub_rate"]
+        [
+            "Model",
+            "Condition",
+            "n_items",
+            "truncation_rate",
+            "degenerate_rate",
+            "stub_rate",
+        ]
     ].rename(columns=_SIGNATURE_LABELS)
     styler = disp.style.format(
         {"Truncated": "{:.0%}", "Degenerate": "{:.0%}", "Empty/stub": "{:.0%}"}
@@ -8521,8 +9700,9 @@ def main() -> None:
     # included: it re-slices the Phase-1 analyses on any model subset, following
     # the Panel toggle (full re-slice on the local panel, a reduced view on the
     # frontier panel; its slow mixed-model fits stay button-gated, so tab load is
-    # cheap). The parser/labelling workflows (Parse Audit, Reasoning Audit, Item
-    # Browser) and the Figures gallery remain local-only.
+    # cheap). The parser/labelling workflows (Parse Audit, Reasoning Audit,
+    # Reasoning Taxonomy, Item Browser) and the Figures gallery remain
+    # local-only: they are the dashboard's only write paths.
     if public:
         # `filtered` already follows the Panel toggle (the sidebar cascade
         # applied it). Re-derive the same pin here for the tabs that bypass the
@@ -8594,6 +9774,7 @@ def main() -> None:
         tab_rze,
         tab2,
         tab_rzn,
+        tab_tax,
         tab3,
         tab4,
         tab_expl,
@@ -8608,6 +9789,7 @@ def main() -> None:
             "Reasoning & Effort",
             "Parse Audit",
             "Reasoning Audit",
+            "Reasoning Taxonomy",
             "Item Browser",
             "Statistical Results",
             "Results Explorer",
@@ -8628,6 +9810,8 @@ def main() -> None:
         _tab_parse_audit(filtered, stimuli)
     with tab_rzn:
         _tab_reasoning_audit(stimuli)
+    with tab_tax:
+        _tab_reasoning_taxonomy(stimuli)
     with tab3:
         _tab_item_browser(filtered, stimuli)
     with tab4:

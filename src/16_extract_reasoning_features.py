@@ -77,6 +77,14 @@ Outputs
         off_task_continuation, non_english), the empty_or_stub flag, and the
         degeneration block (n_lines, distinct_line_ratio, max_line_repeat,
         compression_ratio, degenerate_repetition, prompt_echo).
+
+        The 2026-07-31 amendment adds ``replicate`` to the provenance block.
+        This table has always held one row per replicate draw
+        (``dedupe_generations`` keys on ``(item_id, variant, replicate)``); it
+        simply could not name *which* draw a row was, so two draws of the same
+        cell were separable only by fingerprint. That is what blocked the join
+        to the replicate-level reasoning-taxonomy worklist. No frozen column's
+        values change.
 """
 
 from __future__ import annotations
@@ -98,6 +106,18 @@ from src.config import (
 )
 from src.llm.parse import explain_letter_choice, split_reasoning_answer
 from src.llm.prompts import get_option_letters
+from src.llm.reasoning_patterns import (
+    AMBIGUITY_QUERY_PATTERNS,
+    ANSWER_DECLARATION_PATTERNS,
+    MODAL_ARBITRATION_PATTERNS,
+    OSCILLATION_PATTERNS,
+    RELATION_TERM_MENTIONED_PATTERNS,
+    TANGENCY_TALK_PATTERNS,
+    TEST_PRAGMATICS_PATTERNS,
+    coordinate_pair_spans,
+    count_spans,
+    distinct_walked_options,
+)
 from src.llm.usage import TokenUsage, extract_token_usage
 from src.utils import (
     assert_unique_model_ids,
@@ -329,6 +349,63 @@ _OFF_TASK = re.compile(
 # for the pending hosted runs.
 _SCRIPT_DRIFT = re.compile(r"[぀-ヿ㐀-鿿가-힯Ѐ-ӿ؀-ۿ]")
 
+# ---------------------------------------------------------------------------
+# 2026-07-21 additive amendment — scaling vs translation scan operations (O-b).
+# The Hamami, Mumma & Amalric (2021) scanning-operations account distinguishes
+# two ways to search for a counterexample on a circle-invalid item: TRANSLATE a
+# circle (slide it while keeping its size) vs SCALE it (change its size/radius).
+# The locking bias is a translation-only search that never scales. These two
+# lexicons let src/36 test whether a trace that reasons about *scaling* is the
+# one that escapes the lure. The frozen lexicons/columns above are untouched;
+# these are new columns only, so table16/table17/table18 stay reproducible.
+#
+# Lexicon frozen after a spot-check on 238 circle-invalid cot/think traces
+# (Qwen3-32B, R1-Distill-Qwen-32B, deepseek-v4-pro, qwen3.7-plus). Two findings
+# shaped it: (i) the active scaling verbs (scale/resize/shrink/...) score ~0 in
+# real traces — the scaling operation surfaces as comparative size / radius
+# language ("a larger radius", "make it smaller"), which are the true positives
+# and are included; (ii) "translate" is a FALSE-POSITIVE trap (linguistic sense:
+# "translated from French", "conditions translate to") and is deliberately
+# EXCLUDED, since genuine translation surfaces as move/shift. See
+# docs/methodology_decisions.md (2026-07-21, O-b).
+# ---------------------------------------------------------------------------
+
+# Scaling scan operation: actively changing a circle's size. Bare
+# "radius"/"center" already feed `coordinate_instantiation` (model-building), so
+# the radius patterns here require a size-change qualifier to stay distinct.
+_SCALING = _compile(
+    [
+        r"\bscal(?:e|es|ed|ing)\b",
+        r"\bresiz(?:e|es|ed|ing)\b",
+        r"\bshrink(?:s|ing)?\b",
+        r"\bshr(?:a|u)nk\b",
+        r"\benlarg(?:e|es|ed|ing)\b",
+        r"\bexpand(?:s|ed|ing)?\b",
+        r"\bcontract(?:s|ed|ing)?\b",
+        r"\bbigger\b",
+        r"\bsmaller\b",
+        r"\blarger\b",
+        # Size variation of the radius, kept distinct from the bare `\bradius\b`
+        # that feeds coordinate_instantiation by requiring a change/compare word.
+        r"\b(?:increase|decrease|change|adjust|different|vary|varying|larger|smaller|bigger)\b[^.\n]{0,25}\bradi(?:us|i)\b",
+        r"\bradi(?:us|i)\b[^.\n]{0,25}\b(?:increase|decrease|change|larger|smaller|bigger|differ)\w*\b",
+    ]
+)
+
+# Translation scan operation: sliding a circle while keeping its size.
+# "translate" is excluded (see block header) — a linguistic/logical false
+# positive here; genuine translation reads as move/shift/slide/reposition.
+_TRANSLATION = _compile(
+    [
+        r"\bmov(?:e|es|ed|ing)\b",
+        r"\bshift(?:s|ed|ing)?\b",
+        r"\bslid(?:e|es|ing)\b",
+        r"\bslid\b",
+        r"\brepositio\w+\b",
+        r"\bdisplac(?:e|es|ed|ing|ement)\b",
+    ]
+)
+
 # Scaffolding words + markup stripped before the empty/stub test, so a bare
 # "Reasoning:\n\nAnswer:" template (no actual content) reads as a stub.
 _SCAFFOLD_WORDS = re.compile(
@@ -367,6 +444,16 @@ DENSITY_SOURCE_FEATURES: tuple[str, ...] = (
     "necessity_affirmation",
     "necessity_negation",
     "possibility_markers",
+    # --- 2026-07-21 additive amendment (O-b): scan-operation counts ---
+    "scaling_operation",
+    "translation_operation",
+    # --- 2026-07-31 additive amendment: taxonomy-class marker counts ---
+    "relation_ambiguity_markers",
+    "tangency_markers",
+    "relation_term_mentions",
+    "test_pragmatics_markers",
+    "oscillation_markers",
+    "modal_arbitration_markers",
 )
 
 # Column order for the output table (provenance first, then features).
@@ -381,6 +468,15 @@ ORDERED_COLS: list[str] = [
     "model_revision",
     "cot_condition",
     "variant",
+    # --- 2026-07-31 additive amendment: replicate provenance ---
+    # `dedupe_generations` keys on (item_id, variant, replicate), so this table
+    # has always held one row per replicate draw; it just could not say which.
+    # reasoning_features_frontier.csv carries 468 rows duplicated on
+    # (model_id, item_id, cot_condition), separable only by fingerprint, which
+    # is what blocked the join to the replicate-level taxonomy worklist. Placed
+    # in the provenance block rather than appended: no frozen column's *values*
+    # change, only their position in the file, and every consumer reads by name.
+    "replicate",
     "finish_reason",
     "gen_text_sha256",
     "n_conclusions",
@@ -405,7 +501,26 @@ ORDERED_COLS: list[str] = [
     "necessity_affirmation",
     "necessity_negation",
     "possibility_markers",
+    # --- 2026-07-21 additive amendment (O-b): scan-operation counts + flag.
+    # The `_per_1k` companions of the two counts are appended by the density
+    # comprehension below (they are in DENSITY_SOURCE_FEATURES). ---
+    "scaling_operation",
+    "translation_operation",
+    "mentions_scaling",
     "coordinate_pair",
+    # --- 2026-07-31 additive amendment: taxonomy-class markers. The six
+    # count columns are appended by the density comprehension below (they are
+    # in DENSITY_SOURCE_FEATURES); these three are not counts of a lexicon and
+    # so are named here. ---
+    "relation_ambiguity_markers",
+    "tangency_markers",
+    "relation_term_mentions",
+    "test_pragmatics_markers",
+    "oscillation_markers",
+    "modal_arbitration_markers",
+    "option_walk_options",
+    "coordinate_pair_count",
+    "answer_declaration_markers",
     "latex_math",
     "markdown_structure",
     "off_task_continuation",
@@ -662,6 +777,24 @@ def extract_features(
         "necessity_affirmation": count_markers(feature_text, _NECESSITY_AFFIRMATION),
         "necessity_negation": count_markers(feature_text, _NECESSITY_NEGATION),
         "possibility_markers": count_markers(feature_text, _POSSIBILITY),
+        # --- 2026-07-21 additive amendment (O-b): scan operations ---
+        "scaling_operation": count_markers(feature_text, _SCALING),
+        "translation_operation": count_markers(feature_text, _TRANSLATION),
+        # --- 2026-07-31 additive amendment: taxonomy-class markers ---
+        # Lexicons live in src/llm/reasoning_patterns so src/44 and the
+        # dashboard match on exactly these patterns; see that module's header.
+        "relation_ambiguity_markers": count_spans(
+            feature_text, AMBIGUITY_QUERY_PATTERNS
+        ),
+        "tangency_markers": count_spans(feature_text, TANGENCY_TALK_PATTERNS),
+        "relation_term_mentions": count_spans(
+            feature_text, RELATION_TERM_MENTIONED_PATTERNS
+        ),
+        "test_pragmatics_markers": count_spans(feature_text, TEST_PRAGMATICS_PATTERNS),
+        "oscillation_markers": count_spans(feature_text, OSCILLATION_PATTERNS),
+        "modal_arbitration_markers": count_spans(
+            feature_text, MODAL_ARBITRATION_PATTERNS
+        ),
     }
     assert set(marker_counts) == set(DENSITY_SOURCE_FEATURES), (
         "DENSITY_SOURCE_FEATURES must name exactly the count_markers features, "
@@ -689,8 +822,24 @@ def extract_features(
         # trace span. For prompted CoT the regex detects *spontaneous* tags —
         # the 2026-07-02 tolerate-and-describe amendment's original purpose.
         "think_tag": int(is_native_think or any(p.search(text) for p in _THINK_TAG)),
+        # 2026-07-21 (O-b): binary "did the trace reason about scaling at all",
+        # the primary predictor in src/36's mentions_scaling x locking test.
+        "mentions_scaling": int(any(p.search(feature_text) for p in _SCALING)),
         "locked_config_in_trace": locked_config_in_trace,
         "coordinate_pair": int(bool(_COORDINATE_PAIR.search(feature_text))),
+        # --- 2026-07-31 additive amendment: taxonomy-class structural counts ---
+        # Distinct options walked as list items / headings. Not the same thing
+        # as `option_enumeration_count`, which counts "(c)" anywhere and so
+        # cannot tell an option-by-option walk from a trace naming its answer.
+        "option_walk_options": len(distinct_walked_options(feature_text)),
+        # How many literal (x, y) pairs, where `coordinate_pair` above is only
+        # whether there was at least one.
+        "coordinate_pair_count": len(coordinate_pair_spans(feature_text)),
+        # Answer-declaration language, scored on the WHOLE text rather than the
+        # feature span: under full_think the declaration lives in the answer
+        # span, and this column exists to be read against `committed`, which is
+        # itself parsed from that span.
+        "answer_declaration_markers": count_spans(text, ANSWER_DECLARATION_PATTERNS),
         "latex_math": int(bool(_LATEX_MATH.search(feature_text))),
         "markdown_structure": int(bool(_MARKDOWN_STRUCTURE.search(feature_text))),
         "off_task_continuation": int(bool(_OFF_TASK.search(feature_text))),
@@ -796,6 +945,10 @@ def compute_features_for_model(
             "model_revision": rec.get("model_revision"),
             "cot_condition": cot_condition,
             "variant": variant,
+            # dedupe_generations guarantees the column exists (defaulting to
+            # DEFAULT_REPLICATE when the bucket predates replicates), so this
+            # is never missing by the time we get here.
+            "replicate": int(rec["replicate"]),
             "finish_reason": rec.get("finish_reason"),
             # Fingerprint the WHOLE generation, not the feature span: this is the
             # join key to src/03's rows, which fingerprint generated_text.

@@ -78,6 +78,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from scipy.stats import binomtest
 
+from src.analysis import Z_975
 from src.config import FIGURES, RESULTS, ROOT
 from src.plotting import REGIME_LABELS, set_default_style
 from src.utils import responses_table_path
@@ -158,7 +159,7 @@ def _paired_wald_ci(
     if var <= 0:
         return p_cot - p_no_cot, p_cot - p_no_cot
     se = math.sqrt(var)
-    z = 1.959963984540054  # two-sided 95%
+    z = Z_975  # two-sided 95%
     d = p_cot - p_no_cot
     return d - z * se, d + z * se
 
